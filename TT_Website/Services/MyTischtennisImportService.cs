@@ -20,11 +20,13 @@ public record RankingImportData(
 public class MyTischtennisImportService
 {
     private readonly HttpClient _httpClient;
+    private readonly RemoteDocumentCache? cache;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public MyTischtennisImportService(HttpClient httpClient)
+    public MyTischtennisImportService(HttpClient httpClient, RemoteDocumentCache? cache = null)
     {
         _httpClient = httpClient;
+        this.cache = cache;
     }
 
     public async Task ImportAsync(Team team)
@@ -105,6 +107,10 @@ public class MyTischtennisImportService
             {
                 return await LoadDocumentAsync(url);
             }
+            catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.Forbidden)
+            {
+                throw;
+            }
             catch (HttpRequestException ex)
             {
                 lastException = ex;
@@ -121,7 +127,7 @@ public class MyTischtennisImportService
     private static Uri CreateRequiredUri(string value, string fieldName)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var url) ||
-            (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps))
+            !SafeUrls.IsMyTischtennis(url))
         {
             throw new InvalidOperationException($"Die hinterlegte {fieldName} ist ungültig.");
         }
@@ -139,17 +145,21 @@ public class MyTischtennisImportService
 
     private async Task<HtmlDocument> LoadDocumentAsync(Uri url)
     {
+        var html = cache is null ? await FetchAsync(url) : await cache.GetAsync(url, () => FetchAsync(url));
+        var doc = new HtmlDocument();
+        doc.LoadHtml(html);
+        return doc;
+    }
+
+    private async Task<string> FetchAsync(Uri url)
+    {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.UserAgent.ParseAdd("TT_Website/1.0");
 
         using var response = await _httpClient.SendAsync(request);
         response.EnsureSuccessStatusCode();
 
-        var html = await response.Content.ReadAsStringAsync();
-        var doc = new HtmlDocument();
-        doc.LoadHtml(html);
-
-        return doc;
+        return await response.Content.ReadAsStringAsync();
     }
 
     private static IEnumerable<Uri> CreateScheduleUrlCandidates(Uri source)

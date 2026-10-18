@@ -1,0 +1,10 @@
+# systemd EnvironmentFile AND shell-compatible assignments. No shell substitutions.
+ConnectionStrings__DefaultConnection='Data Source=/var/lib/tt-bogen/tt_website.encrypted.db'
+DatabaseSecurity__KeyFile=/etc/tt-bogen/database.key
+Hosting__SecretsFile=/etc/tt-bogen/secrets.json
+Storage__UploadsPath=/var/lib/tt-bogen/uploads
+DataProtection__KeysPath=/var/lib/tt-bogen/data-protection
+# Preview only. Set true after DNS and TLS have been activated.
+Hosting__HttpsRedirectionEnabled=false
+AllowedHosts='tischtennis-bogen.de;www.tischtennis-bogen.de;116.203.86.126;localhost;127.0.0.1'
+Logging__LogLevel__Default=Information

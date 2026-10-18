@@ -82,10 +82,10 @@
                 statusMessage = "myTischtennis wurde erreicht, aber es konnte keine passende Ranglisten-Tabelle erkannt werden.";
             }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             statusClass = "alert-warning";
-            statusMessage = $"Die Vereinsrangliste konnte aktuell nicht geladen werden. {ex.Message}";
+            statusMessage = "Die Vereinsrangliste konnte aktuell nicht geladen werden. Bitte versuche es später erneut.";
         }
         finally
         {

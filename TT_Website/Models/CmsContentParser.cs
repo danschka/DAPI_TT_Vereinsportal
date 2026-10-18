@@ -7,6 +7,8 @@ public sealed record CmsContentBlock(string? Heading, string Text, string? Image
 
 public static class CmsContentParser
 {
+    // Gemeinsames Speicherformat des Abschnitt-Editors: "### " für Überschriften,
+    // ":::image" für ältere Bildblöcke; ältere Frage/Antwort-Texte bleiben lesbar.
     public static IReadOnlyList<CmsContentBlock> Parse(string? content)
     {
         if (string.IsNullOrWhiteSpace(content))

@@ -36,5 +36,5 @@ else
     [Parameter] public int Id { get; set; }
     private NewsPost? post;
     private IReadOnlyList<CmsContentBlock> ContentBlocks => CmsContentParser.Parse(post?.Content).Where(x => !x.IsImage).ToList();
-    protected override async Task OnParametersSetAsync() => post = await NewsService.GetByIdAsync(Id);
+    protected override async Task OnParametersSetAsync() => post = await NewsService.GetPublishedByIdAsync(Id);
 }

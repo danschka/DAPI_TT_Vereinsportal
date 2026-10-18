@@ -75,6 +75,7 @@ public class SponsorService
     {
         foreach (var sponsor in sponsors)
         {
+            sponsor.WebsiteUrl = SafeUrls.HttpOrNull(sponsor.WebsiteUrl);
             if (WebFilePathValidator.GetExistingPath(_environment, sponsor.LogoPath) is null)
             {
                 sponsor.LogoPath = null;

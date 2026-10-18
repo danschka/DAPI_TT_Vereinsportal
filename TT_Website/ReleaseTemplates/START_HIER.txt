@@ -2,9 +2,11 @@ TT-Vereinsportal - lokaler Mitarbeiter-Release
 
 ERSTES EINRICHTEN
 1. Im Repository Mitarbeiter-Release-erstellen.bat doppelt anklicken.
-2. Die eigene tt_website.db in den erzeugten Release-Ordner kopieren:
+2. Die verschluesselte tt_website.encrypted.db in den Release-Ordner kopieren:
    artifacts\TT_Website_Mitarbeiter_win-x64
-3. Dort Website_starten.bat doppelt anklicken.
+3. Den separaten Datenbankschluessel konfigurieren (DatabaseSecurity__KeyFile).
+   Anleitung im Repository: SERVERBEREITSTELLUNG.md
+4. Dort Website_starten.bat doppelt anklicken.
 
 NACH EINEM GIT PULL
 1. Laufende Website beenden.

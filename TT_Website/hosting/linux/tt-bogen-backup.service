@@ -1,0 +1,7 @@
+[Unit]
+Description=Konsistente verschluesselte TT-Bogen-Sicherung
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/tt-bogen/backup.sh
+UMask=0077

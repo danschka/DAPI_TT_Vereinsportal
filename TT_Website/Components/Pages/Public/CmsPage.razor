@@ -46,6 +46,11 @@ else
         </section>
     }
 
+    @if (string.Equals(contentPage.Slug, "mitgliedschaft", StringComparison.OrdinalIgnoreCase))
+    {
+        <MemberDevelopmentChart />
+    }
+
     <ContentGalleryGroups Groups="contentPage.GalleryGroups" />
 }
 
@@ -58,14 +63,9 @@ else
 
     protected override async Task OnParametersSetAsync() => contentPage = await ContentPageService.GetBySlugAsync(Slug);
 
-    private bool StaticWebFileExists(string webPath)
-    {
-        var webRoot = Path.GetFullPath(Environment.WebRootPath);
-        var fullPath = Path.GetFullPath(Path.Combine(webRoot, webPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
-        return fullPath.StartsWith(webRoot, StringComparison.OrdinalIgnoreCase) && File.Exists(fullPath);
-    }
+    private bool StaticWebFileExists(string webPath) => WebFilePathValidator.Exists(Environment, webPath);
 
-    private static string GetMapUrl(ContentPage page) => !string.IsNullOrWhiteSpace(page.MapEmbedUrl)
-        ? page.MapEmbedUrl
+    private static string GetMapUrl(ContentPage page) => SafeUrls.HttpOrNull(page.MapEmbedUrl) is { } mapUrl
+        ? mapUrl
         : $"https://www.google.com/maps?q={Uri.EscapeDataString(page.MapAddress ?? "Bogen Deutschland")}&output=embed";
 }

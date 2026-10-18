@@ -1,0 +1,39 @@
+﻿.plain-page-header, .content-card { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 780px) {
+    .plain-page-header h1 { font-size: clamp(1.8rem, 8vw, 3rem); }
+    .section-heading > div { min-width: 0; }
+    .section-heading span { display: block; margin-top: .5rem; }
+    ::deep .data-table-card h4 { padding: .75rem; margin: 0; font-size: 1.15rem; }
+    .team-details ::deep .data-table-card .table-responsive {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 0 0 .25rem;
+    }
+    .team-details ::deep .data-table-card table {
+        display: table;
+        width: 100%;
+        font-size: clamp(.65rem, 2vw, .8rem);
+        line-height: 1.3;
+    }
+    .team-details ::deep .data-table-card thead { display: table-header-group; width: auto; }
+    .team-details ::deep .data-table-card tbody { display: table-row-group; width: auto; }
+    .team-details ::deep .data-table-card tr {
+        display: table-row;
+        width: auto;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+        background: transparent;
+        overflow: visible;
+    }
+    .team-details ::deep .data-table-card th,
+    .team-details ::deep .data-table-card td {
+        display: table-cell;
+        width: auto;
+        max-width: none;
+        padding: .3rem .25rem;
+        white-space: nowrap;
+        border-bottom: 1px solid var(--line);
+    }
+    .team-details ::deep .data-table-card td::before { display: none; content: none; }
+}

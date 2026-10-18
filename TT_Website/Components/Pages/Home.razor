@@ -76,7 +76,7 @@
                                 @post.CreatedAt.ToString("dd.MM.yyyy")
                             </time>
                             <h3>@post.Title</h3>
-                            <p>@GetTeaser(post.Content)</p>
+                            <p>@NewsTeaser.Create(post.Content)</p>
                         </div>
                     </a>
                 }
@@ -91,7 +91,7 @@
             <p class="preview-kicker">Training</p>
             <h2>Einsteigen, mitspielen, besser werden.</h2>
             <p>
-                Jugend, Erwachsene und freies Training haben feste Zeiten. So finden neue Spielerinnen
+                Jugend und Erwachsene trainieren dienstags und freitags. So finden neue Spielerinnen
                 und Spieler schnell den passenden Einstieg.
             </p>
             <a class="btn btn-primary" href="/training">Zum Training</a>
@@ -100,15 +100,15 @@
         <div class="preview-training-list">
             <div>
                 <span>Jugend</span>
-                <strong>Mo & Mi, 17:00 - 18:30 Uhr</strong>
+                <strong>Dienstag und Freitag, ab 17:30 Uhr</strong>
             </div>
             <div>
                 <span>Erwachsene</span>
-                <strong>Mo & Mi, 19:00 - 21:30 Uhr</strong>
+                <strong>Dienstag und Freitag, ab 19:00 Uhr</strong>
             </div>
             <div>
-                <span>Freies Training</span>
-                <strong>Fr, 18:00 - 21:00 Uhr</strong>
+                <span>Schnuppertraining</span>
+                <strong>Nach Absprache zu den Trainingszeiten</strong>
             </div>
         </div>
     </section>
@@ -274,10 +274,19 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Startseitentexte kommen aus dem CMS, News/Bilder/Termine aus den jeweiligen Diensten.
         homePage = await ContentPageService.GetBySlugAsync("startseite");
         latestNews = await NewsService.GetLatestAsync(9);
         heroNews = BuildHeroLoop(latestNews);
-        galleryGroups = await GalleryService.GetPublicGroupsAsync(8);
+        // Zuweisungen haben Vorrang; ohne Zuweisung erscheinen die neuesten öffentlichen Gruppen.
+        galleryGroups = homePage?.GalleryGroups.Count > 0
+            ? homePage.GalleryGroups
+                .OrderBy(assignment => assignment.SortOrder)
+                .Where(assignment => assignment.GalleryGroup is { IsPublic: true })
+                .Select(assignment => assignment.GalleryGroup!)
+                .Where(group => group.Images.Count > 0)
+                .ToList()
+            : await GalleryService.GetPublicGroupsAsync(8);
         sponsors = await SponsorService.GetActiveAsync();
         calendarEvents = await CalendarEventService.GetUpcomingAsync(DateTime.Today, DateTime.Today.AddDays(6));
         nextEvent = await CalendarEventService.GetNextAsync(DateTime.Now);
@@ -290,16 +299,6 @@
         var result = new List<NewsPost>(4);
         for (var index = 0; index < 4; index++) result.Add(source[index % source.Count]);
         return result;
-    }
-
-    private static string GetTeaser(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return "Mehr Informationen folgen in Kürze.";
-        }
-
-        return text.Length <= 140 ? text : $"{text[..137]}...";
     }
 
     private IEnumerable<Sponsor> GetSponsorLoop()

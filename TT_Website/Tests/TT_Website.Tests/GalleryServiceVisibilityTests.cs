@@ -5,11 +5,45 @@ using Microsoft.Extensions.FileProviders;
 using TT_Website.Data;
 using TT_Website.Models;
 using TT_Website.Services;
+using Microsoft.AspNetCore.Http;
+using System.Security.Claims;
 
 namespace TT_Website.Tests;
 
 public class GalleryServiceVisibilityTests
 {
+    [Fact]
+    public async Task PublicCmsPageDoesNotExposeAssignedPrivateGroups()
+    {
+        await using var fixture = await GalleryFixture.CreateAsync();
+        var page = await fixture.Pages.GetBySlugAsync("test-page");
+        Assert.NotNull(page);
+        Assert.True(Assert.Single(page.GalleryGroups).GalleryGroup!.IsPublic);
+    }
+    [Theory]
+    [InlineData("/uploads/public.jpg", null, true)]
+    [InlineData("/uploads/internal.jpg", null, false)]
+    [InlineData("/uploads/INTERNAL.jpg", null, false)]
+    [InlineData("/uploads/gallery/unassigned.jpg", null, false)]
+    [InlineData("/uploads/internal.jpg", "Other", false)]
+    [InlineData("/uploads/internal.jpg", "Member", true)]
+    [InlineData("/uploads/internal.jpg", "Admin", true)]
+    [InlineData("/uploads/news/image.jpg", null, true)]
+    [InlineData("/", null, true)]
+    public async Task DirectFileAccess_EnforcesGalleryVisibility(string path, string? role, bool expected)
+    {
+        await using var fixture = await GalleryFixture.CreateAsync();
+        var request = new DefaultHttpContext();
+        request.Request.Path = path;
+        if (role is not null) request.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, role)], "test"));
+        var served = false;
+        await fixture.Middleware.InvokeAsync(request, _ => { served = true; return Task.CompletedTask; });
+        Assert.Equal(expected, served);
+        if (!expected) Assert.Equal(404, request.Response.StatusCode);
+        if (path.Contains("internal", StringComparison.OrdinalIgnoreCase))
+            Assert.Equal("private, no-store", request.Response.Headers.CacheControl.ToString());
+    }
+
     [Fact]
     public async Task PublicArchive_ReturnsOnlyPublicGroups()
     {
@@ -39,6 +73,8 @@ public class GalleryServiceVisibilityTests
         private readonly AppDbContext context;
         private readonly string webRoot;
         public GalleryService Service { get; }
+        public GalleryAccessMiddleware Middleware { get; }
+        public ContentPageService Pages { get; }
 
         private GalleryFixture(SqliteConnection connection, AppDbContext context, GalleryService service, string webRoot)
         {
@@ -46,6 +82,8 @@ public class GalleryServiceVisibilityTests
             this.context = context;
             Service = service;
             this.webRoot = webRoot;
+            Middleware = new GalleryAccessMiddleware(context, new TestEnvironment { WebRootPath = webRoot });
+            Pages = new ContentPageService(context, new TestEnvironment { WebRootPath = webRoot });
         }
 
         public static async Task<GalleryFixture> CreateAsync()
@@ -65,6 +103,13 @@ public class GalleryServiceVisibilityTests
             context.GalleryGroups.AddRange(
                 CreateGroup("Öffentlich", true, "/uploads/public.jpg"),
                 CreateGroup("Intern", false, "/uploads/internal.jpg"));
+            await context.SaveChangesAsync();
+
+            context.ContentPages.Add(new ContentPage
+            {
+                Title = "Test", Slug = "test-page",
+                GalleryGroups = context.GalleryGroups.Local.Select(group => new ContentPageGalleryGroup { GalleryGroupId = group.Id }).ToList()
+            });
             await context.SaveChangesAsync();
 
             var environment = new TestEnvironment { WebRootPath = webRoot };

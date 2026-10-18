@@ -1,3 +1,4 @@
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
 @page "/admin/settings"
 @rendermode InteractiveServer
 
@@ -6,6 +7,7 @@
 
 @inject SiteSettingsService SiteSettingsService
 @inject EmailService EmailService
+@inject SmtpSettingsService SmtpSettingsService
 
 <h1>Einstellungen</h1>
 
@@ -46,6 +48,35 @@
             <p class="mb-0">Fehlend oder ungültig: @string.Join(", ", emailStatus.Problems)</p>
         </div>
     }
+</section>
+
+<section class="content-card settings-form">
+    <h2>E-Mail-Versand (SMTP)</h2>
+    <p>Die Einstellungen gelten sofort nach dem Speichern. Die Ziel-E-Mail legst du oben unter „Allgemein“ fest.</p>
+    <label class="form-label" for="smtp-server">SMTP-Server</label>
+    <InputText id="smtp-server" class="form-control" @bind-Value="smtp.Server" placeholder="smtp.example.org" />
+    <label class="form-label" for="smtp-port">Port</label>
+    <InputNumber id="smtp-port" class="form-control" @bind-Value="smtp.Port" min="1" max="65535" />
+    <label class="form-label" for="smtp-security">Verschlüsselung</label>
+    <InputSelect id="smtp-security" class="form-control" @bind-Value="smtp.Security">
+        <option value="Auto">Automatisch (465: SSL/TLS, sonst STARTTLS)</option>
+        <option value="StartTls">STARTTLS (üblicherweise Port 587)</option>
+        <option value="SslOnConnect">SSL/TLS (üblicherweise Port 465)</option>
+    </InputSelect>
+    <label class="form-label" for="smtp-from">Absender-E-Mail</label>
+    <InputText id="smtp-from" class="form-control" type="email" @bind-Value="smtp.FromEmail" />
+    <label class="form-label" for="smtp-name">Absendername</label>
+    <InputText id="smtp-name" class="form-control" @bind-Value="smtp.FromName" />
+    <label class="form-label" for="smtp-user">SMTP-Benutzername</label>
+    <InputText id="smtp-user" class="form-control" autocomplete="off" @bind-Value="smtp.Username" />
+    <label class="form-label" for="smtp-password">SMTP-Passwort / App-Passwort</label>
+    <InputText id="smtp-password" class="form-control" type="password" autocomplete="new-password" @bind-Value="smtp.Password" aria-describedby="smtp-password-help" />
+    <p id="smtp-password-help" class="text-muted">@(hasSmtpPassword ? "Ein Passwort ist hinterlegt. Leer lassen, um es beizubehalten." : "Noch kein Passwort hinterlegt.") Das Passwort wird verschlüsselt gespeichert und nicht wieder angezeigt.</p>
+    <div class="button-row">
+        <button class="btn btn-primary" type="button" disabled="@smtpBusy" @onclick="SaveSmtp">SMTP-Einstellungen speichern</button>
+        <button class="btn btn-outline-primary" type="button" disabled="@smtpBusy" @onclick="SendTestEmail">@(smtpBusy ? "Bitte warten …" : "Test-E-Mail senden")</button>
+    </div>
+    <p class="text-muted">Die Test-E-Mail wird mit den gespeicherten Einstellungen an die gespeicherte Ziel-E-Mail gesendet. Änderungen bitte vorher speichern.</p>
 </section>
 
 <section class="content-card">
@@ -103,6 +134,9 @@
     private string messageClass = "alert-success";
     private List<MemberDevelopmentFormEntry> memberDevelopmentEntries = [];
     private EmailConfigurationStatus? emailStatus;
+    private SmtpConfiguration smtp = new();
+    private bool hasSmtpPassword;
+    private bool smtpBusy;
 
     protected override async Task OnInitializedAsync()
     {
@@ -113,6 +147,59 @@
             .Select(x => new MemberDevelopmentFormEntry { Date = x.Date, Value = x.Value })
             .ToList();
         emailStatus = await EmailService.GetConfigurationStatusAsync();
+        await LoadSmtp();
+    }
+
+    private async Task LoadSmtp()
+    {
+        try
+        {
+            smtp = await SmtpSettingsService.GetAsync();
+            hasSmtpPassword = !string.IsNullOrEmpty(smtp.Password);
+            smtp.Password = "";
+        }
+        catch (InvalidOperationException ex)
+        {
+            SetMessage(ex.Message, "alert-warning");
+        }
+    }
+
+    private async Task SaveSmtp()
+    {
+        if (smtpBusy) return;
+        smtpBusy = true;
+        try
+        {
+            await SmtpSettingsService.SaveAsync(smtp);
+            await LoadSmtp();
+            emailStatus = await EmailService.GetConfigurationStatusAsync();
+            SetMessage("SMTP-Einstellungen wurden gespeichert.", "alert-success");
+        }
+        catch (InvalidOperationException ex)
+        {
+            SetMessage(ex.Message, "alert-warning");
+        }
+        finally
+        {
+            smtp.Password = "";
+            smtpBusy = false;
+        }
+    }
+
+    private async Task SendTestEmail()
+    {
+        if (smtpBusy) return;
+        smtpBusy = true;
+        try
+        {
+            await EmailService.SendTestEmailAsync();
+            SetMessage("Test-E-Mail wurde an die gespeicherte Ziel-E-Mail versendet.", "alert-success");
+        }
+        catch (InvalidOperationException ex)
+        {
+            SetMessage(ex.Message, "alert-warning");
+        }
+        finally { smtpBusy = false; }
     }
 
     private async Task SaveSettings()

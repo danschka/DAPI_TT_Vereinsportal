@@ -1,5 +1,5 @@
-﻿<!DOCTYPE html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="de">
 
 <head>
     <meta charset="utf-8" />
@@ -10,7 +10,10 @@
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["TT_Website.styles.css"]" />
     <ImportMap />
-    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="icon" type="image/vnd.microsoft.icon" sizes="16x16 32x32 48x48" href="@Assets["favicon.ico"]" />
+    <link rel="icon" type="image/png" sizes="16x16" href="@Assets["favicon-16x16.png"]" />
+    <link rel="icon" type="image/png" sizes="32x32" href="@Assets["favicon-32x32.png"]" />
+    <link rel="icon" type="image/png" sizes="48x48" href="@Assets["favicon.png"]" />
     <HeadOutlet />
 </head>
 
@@ -19,10 +22,10 @@
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script>
-        window.closeClubNavigation=()=>{const n=document.getElementById('site-nav-toggle');if(n)n.checked=false;document.querySelectorAll('.club-search[open]').forEach(d=>d.removeAttribute('open'));const h=document.querySelector('.club-header');if(h){h.classList.add('suppress-dropdown');h.addEventListener('mouseleave',()=>h.classList.remove('suppress-dropdown'),{once:true});}};
+        window.closeClubNavigation=()=>{const n=document.getElementById('site-nav-toggle');if(n)n.checked=false;const b=document.querySelector('.site-nav-button');if(b){b.setAttribute('aria-expanded','false');b.setAttribute('aria-label','Navigation öffnen');}document.querySelectorAll('.club-search[open]').forEach(d=>d.removeAttribute('open'));const h=document.querySelector('.club-header');if(h){h.classList.add('suppress-dropdown');h.addEventListener('mouseleave',()=>h.classList.remove('suppress-dropdown'),{once:true});}};
         window.syncClubSearch=d=>{if(d.open)requestAnimationFrame(()=>d.querySelector('.club-search__input')?.focus());};
         addEventListener('click',e=>document.querySelectorAll('.club-search[open]').forEach(d=>{if(!d.contains(e.target))d.removeAttribute('open');}));
-        addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.club-search[open]').forEach(d=>d.removeAttribute('open'));});
+        addEventListener('keydown',e=>{if(e.key==='Escape'){const n=document.getElementById('site-nav-toggle');const wasOpen=n?.checked;closeClubNavigation();if(wasOpen)document.querySelector('.site-nav-button')?.focus();}});
         (()=>{const update=()=>document.querySelector('.club-header')?.classList.toggle('is-scrolled',window.scrollY>24);addEventListener('scroll',update,{passive:true});addEventListener('DOMContentLoaded',update);addEventListener('enhancedload',update);update();})();
     </script>
 </body>

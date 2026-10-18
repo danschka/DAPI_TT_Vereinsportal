@@ -1,5 +1,6 @@
 bin/
 obj/
+**/TestResults/
 .vs/
 .vscode/*
 !.vscode/launch.json
@@ -22,3 +23,10 @@ artifacts/
 wwwroot/uploads/**
 !wwwroot/uploads/
 !wwwroot/uploads/.gitkeep
+
+.secrets/
+
+appsettings.Authentication.json
+*.pem
+*.pfx
+*.p12

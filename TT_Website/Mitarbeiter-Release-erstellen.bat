@@ -30,7 +30,9 @@ echo.
 echo FERTIG:
 echo %OUTPUT%
 echo.
-echo Beim ersten Einrichten die eigene tt_website.db direkt in diesen
-echo Ordner kopieren und danach Website_starten.bat ausfuehren.
+echo Beim ersten Einrichten tt_website.encrypted.db in diesen Ordner
+echo kopieren und den separaten Schluessel konfigurieren.
+echo Anleitung: SERVERBEREITSTELLUNG.md
+echo Danach Website_starten.bat ausfuehren.
 echo.
 pause

@@ -1,0 +1,43 @@
+@page "/news/alle"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+@using TT_Website.Models
+@using TT_Website.Services
+@inject NewsArchiveService NewsArchiveService
+
+<PageTitle>Alle Vereinsnews – TSV 1883 Bogen</PageTitle>
+
+<header class="plain-page-header">
+    <p class="eyebrow">Verein</p>
+    <h1>Alle Vereinsnews</h1>
+    <p>Alle veröffentlichten Artikel, die neuesten zuerst. Weitere Beiträge werden beim Scrollen geladen.</p>
+    <a class="btn btn-outline-primary" href="/news">Zur Newsübersicht</a>
+</header>
+
+<div class="news-archive" tabindex="0" role="region" aria-label="Alle Vereinsnews, scrollbare Artikelliste">
+    <Virtualize TItem="NewsPost" ItemsProvider="LoadNews" Context="post" ItemSize="180" OverscanCount="3">
+        <ItemContent>
+            <div class="news-archive__row" @key="post.Id">
+                <a class="news-archive__article" href="@($"/news/{post.Id}")">
+                    <img src="@(post.ImagePath ?? "/vereinslogo.png")" alt="" loading="lazy" />
+                    <div>
+                        <time datetime="@post.CreatedAt.ToString("yyyy-MM-dd")">@post.CreatedAt.ToString("dd.MM.yyyy")</time>
+                        <h2>@post.Title</h2>
+                        <p>@NewsTeaser.Create(post.Content, 180)</p>
+                        <span>Weiterlesen →</span>
+                    </div>
+                </a>
+            </div>
+        </ItemContent>
+        <Placeholder><div class="news-archive__placeholder" role="status">Artikel werden geladen …</div></Placeholder>
+        <EmptyContent><p class="content-card">Noch keine Vereinsnews veröffentlicht.</p></EmptyContent>
+    </Virtualize>
+</div>
+
+@code {
+    private async ValueTask<ItemsProviderResult<NewsPost>> LoadNews(ItemsProviderRequest request)
+    {
+        var page = await NewsArchiveService.GetPageAsync(request.StartIndex, request.Count, request.CancellationToken);
+        return new ItemsProviderResult<NewsPost>(page.Items, page.TotalCount);
+    }
+}

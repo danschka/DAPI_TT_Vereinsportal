@@ -117,6 +117,7 @@ public class SiteSettingsService
 
         foreach (var element in document.RootElement.EnumerateArray())
         {
+            if (element.ValueKind != JsonValueKind.Object) continue;
             var date = TryReadDate(element);
             var entryValue = TryReadInt(element, "value", "members");
 
@@ -144,7 +145,7 @@ public class SiteSettingsService
         }
 
         var year = TryReadInt(element, "year");
-        return year is null ? null : new DateTime(year.Value, 1, 1);
+        return year is null or < 1 or > 9999 ? null : new DateTime(year.Value, 1, 1);
     }
 
     private static int? TryReadInt(JsonElement element, params string[] names)

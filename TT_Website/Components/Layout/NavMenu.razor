@@ -1,9 +1,10 @@
 @using TT_Website.Models
 @using TT_Website.Services
 @rendermode InteractiveServer
+@implements IDisposable
 
 @inject ContentPageService ContentPageService
-@inject NewsService NewsService
+@inject NewsArchiveService NewsArchiveService
 
 <header class="club-header">
     <div class="club-header__top">
@@ -20,7 +21,7 @@
                     <span class="club-search__close" aria-hidden="true">×</span>
                 </summary>
                 <div class="club-search__panel">
-                    <input class="club-search__input" type="search" autocomplete="off" @bind="searchQuery" @bind:event="oninput" placeholder="Wonach suchst du?" aria-label="Vereinsnews durchsuchen" />
+                    <input class="club-search__input" type="search" autocomplete="off" @bind="searchQuery" @bind:event="oninput" @bind:after="SearchNewsAsync" placeholder="Wonach suchst du?" aria-label="Vereinsnews durchsuchen" />
                     @if (!string.IsNullOrWhiteSpace(searchQuery))
                     {
                         <div class="club-search__results">
@@ -32,7 +33,8 @@
                                     <span><small>@post.CreatedAt.ToString("dd.MM.yyyy") · Vereinsnews</small><strong>@post.Title</strong></span>
                                 </a>
                             }
-                            @if (SearchResults.Count == 0) { <p class="club-search__empty">Keine Vereinsnews gefunden.</p> }
+                            @if (searchPending) { <p class="club-search__empty" role="status">Suche läuft …</p> }
+                            else if (SearchResults.Count == 0) { <p class="club-search__empty">Keine Vereinsnews gefunden.</p> }
                         </div>
                     }
                 </div>
@@ -52,12 +54,12 @@
         </div>
 
         <input id="site-nav-toggle" type="checkbox" class="site-nav-toggle" />
-        <label for="site-nav-toggle" class="site-nav-button" aria-label="Navigation öffnen">
+        <button type="button" class="site-nav-button" aria-label="Navigation öffnen" aria-controls="club-navigation" aria-expanded="false" onclick="const toggle=document.getElementById('site-nav-toggle');toggle.checked=!toggle.checked;this.setAttribute('aria-expanded',String(toggle.checked));this.setAttribute('aria-label',toggle.checked?'Navigation schließen':'Navigation öffnen')">
             <span></span><span></span><span></span>
-        </label>
+        </button>
     </div>
 
-    <nav class="club-nav" aria-label="Hauptnavigation">
+    <nav id="club-navigation" class="club-nav" aria-label="Hauptnavigation">
         <div class="club-nav__inner">
             <a class="club-nav__compact-brand" href="/" aria-label="TSV 1883 Bogen Tischtennis – Startseite" onclick="closeClubNavigation()">
                 <img src="/vereinslogo.png" alt="" />
@@ -85,22 +87,62 @@
                     }
                 </div>
             }
+            <div class="club-nav__mobile-actions">
+                <a href="/mitglied-werden" onclick="closeClubNavigation()">Mitglied werden</a>
+                <a href="/mitglieder/login" onclick="closeClubNavigation()">Mitglied Login</a>
+                <AuthorizeView>
+                    <Authorized>
+                        <a href="/admin" onclick="closeClubNavigation()">Admin</a>
+                        <form method="post" action="/admin/auth/logout">
+                            <AntiforgeryToken />
+                            <button type="submit" class="club-login">Logout</button>
+                        </form>
+                    </Authorized>
+                    <NotAuthorized><a href="/admin/login" onclick="closeClubNavigation()">Admin Login</a></NotAuthorized>
+                </AuthorizeView>
+            </div>
         </div>
     </nav>
 </header>
 
 @code {
     private List<NavigationItem> navigation = [];
-    private List<NewsPost> searchNews = [];
+    private List<NewsPost> SearchResults = [];
     private string searchQuery = "";
-    private List<NewsPost> SearchResults => string.IsNullOrWhiteSpace(searchQuery) ? [] : searchNews
-        .Where(x => x.Title.Contains(searchQuery.Trim(), StringComparison.OrdinalIgnoreCase) || x.Content.Contains(searchQuery.Trim(), StringComparison.OrdinalIgnoreCase))
-        .Take(6).ToList();
+    private bool searchPending;
+    private CancellationTokenSource? searchCancellation;
+
+    private async Task SearchNewsAsync()
+    {
+        searchCancellation?.Cancel();
+        var cancellation = new CancellationTokenSource();
+        searchCancellation = cancellation;
+        SearchResults = [];
+        searchPending = !string.IsNullOrWhiteSpace(searchQuery);
+        try
+        {
+            if (!searchPending) return;
+            await Task.Delay(250, cancellation.Token);
+            var results = await NewsArchiveService.SearchAsync(searchQuery, cancellation.Token);
+            if (!cancellation.IsCancellationRequested) SearchResults = results;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        finally
+        {
+            if (ReferenceEquals(searchCancellation, cancellation))
+            {
+                searchPending = false;
+                searchCancellation = null;
+            }
+            cancellation.Dispose();
+        }
+    }
+
+    public void Dispose() => searchCancellation?.Cancel();
 
     protected override async Task OnInitializedAsync()
     {
         var pages = await ContentPageService.GetNavigationAsync();
-        searchNews = await NewsService.GetPublishedAsync();
         var bySlug = pages.ToDictionary(x => x.Slug, StringComparer.OrdinalIgnoreCase);
 
         navigation =
@@ -143,8 +185,8 @@
         return new(page.Title, GetPageUrl(page), !string.IsNullOrWhiteSpace(page.ExternalUrl), children);
     }
 
-    private static string GetPageUrl(ContentPage page) => !string.IsNullOrWhiteSpace(page.ExternalUrl)
-        ? page.ExternalUrl
+    private static string GetPageUrl(ContentPage page) => SafeUrls.HttpOrNull(page.ExternalUrl) is { } externalUrl
+        ? externalUrl
         : page.Slug switch
         {
             "mannschaften-cms" or "mannschaftsuebersicht" => "/mannschaften",

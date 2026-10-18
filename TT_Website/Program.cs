@@ -1,12 +1,13 @@
 using TT_Website.Components;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
+using System.Net;
 using System.Threading.RateLimiting;
 using TT_Website.Data;
 using TT_Website.Services;
@@ -17,17 +18,75 @@ namespace TT_Website
     {
         public static void Main(string[] args)
         {
+            // Einstieg: Dienste und Datenbank; danach Login, Zugriffsschutz und Seitenrouten.
+            // Orientierung und offene Punkte zur Online-Schaltung: PROJEKTUEBERSICHT.md.
             var builder = WebApplication.CreateBuilder(args);
-            builder.Services.AddDbContext<AppDbContext>(options =>
-                options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
+            builder.Configuration.AddJsonFile("appsettings.Authentication.json", optional: true, reloadOnChange: false);
+            var secretsFile = builder.Configuration["Hosting:SecretsFile"];
+            if (!string.IsNullOrWhiteSpace(secretsFile))
+                builder.Configuration.AddJsonFile(secretsFile, optional: false, reloadOnChange: false);
+            builder.Configuration.AddEnvironmentVariables().AddCommandLine(args);
+            if (!builder.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(builder.Configuration["DatabaseSecurity:Key"]))
+                throw new InvalidOperationException("Production benötigt den vorhandenen Schlüssel über DatabaseSecurity__KeyFile, keinen Inline-Schlüssel.");
+            if (args.Contains("--encrypt-database"))
+            {
+                DatabaseSecurity.ExportEncrypted(builder.Configuration, builder.Environment.ContentRootPath);
+                return;
+            }
+            var databaseConnectionString = DatabaseSecurity.GetConnectionString(builder.Configuration, builder.Environment.ContentRootPath);
+            if (DatabaseMaintenance.Run(args, builder.Configuration, builder.Environment.ContentRootPath, databaseConnectionString)) return;
+            foreach (var role in new[] { "Admin", "Member" })
+                if (string.IsNullOrWhiteSpace(builder.Configuration[$"{role}Settings:PasswordHash"]))
+                    throw new InvalidOperationException($"{role}-Passworthash fehlt in der geschützten Authentifizierungskonfiguration.");
+            builder.Services.AddSingleton<UploadStorage>();
+            var dataProtectionPath = Path.GetFullPath(builder.Configuration["DataProtection:KeysPath"] ?? ".secrets/data-protection", builder.Environment.ContentRootPath);
+            if (!builder.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(builder.Configuration["DataProtection:KeysPath"]))
+                throw new InvalidOperationException("Persistenter DataProtection:KeysPath muss für Production konfiguriert sein.");
+            if (WebFilePathValidator.IsWithin(builder.Environment.WebRootPath, dataProtectionPath)
+                || WebFilePathValidator.IsWithin(UploadStorage.GetRoot(builder.Environment, builder.Configuration), dataProtectionPath))
+                throw new InvalidOperationException("Data-Protection-Schlüssel dürfen nicht im Webverzeichnis liegen.");
+            if (!string.IsNullOrWhiteSpace(secretsFile))
+            {
+                var secretPath = Path.GetFullPath(secretsFile, builder.Environment.ContentRootPath);
+                if (WebFilePathValidator.IsWithin(builder.Environment.WebRootPath, secretPath)
+                    || WebFilePathValidator.IsWithin(UploadStorage.GetRoot(builder.Environment, builder.Configuration), secretPath))
+                    throw new InvalidOperationException("Geschützte Konfiguration darf nicht öffentlich bereitgestellt werden.");
+            }
+            builder.Services.AddDataProtection().SetApplicationName("TT-Bogen")
+                .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionPath));
+            builder.Services.Configure<ForwardedHeadersOptions>(options =>
+            {
+                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+                options.ForwardLimit = 1;
+                options.KnownIPNetworks.Clear(); options.KnownProxies.Clear();
+                options.KnownProxies.Add(IPAddress.Loopback); options.KnownProxies.Add(IPAddress.IPv6Loopback);
+            });
+            if (!builder.Environment.IsDevelopment())
+                builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
+            builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(databaseConnectionString));
             builder.Services.AddScoped<GalleryService>();
+            builder.Services.AddScoped<GalleryAccessMiddleware>();
             builder.Services.AddScoped<DownloadService>();
             builder.Services.AddScoped<SponsorService>();
             builder.Services.AddScoped<MemberApplicationService>();
             builder.Services.AddScoped<EmailService>();
+            builder.Services.AddScoped<SmtpSettingsService>();
             builder.Services.AddScoped<NewsService>();
-            builder.Services.AddHttpClient<MyTischtennisImportService>();
-            builder.Services.AddHttpClient<MyTischtennisNewsService>();
+            builder.Services.AddScoped<NewsArchiveService>();
+            builder.Services.AddTransient<MyTischtennisRequestHandler>();
+            builder.Services.AddSingleton<RemoteDocumentCache>();
+            builder.Services.AddHttpClient<MyTischtennisImportService>(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(15);
+                client.MaxResponseContentBufferSize = 5 * 1024 * 1024;
+            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+                .AddHttpMessageHandler<MyTischtennisRequestHandler>();
+            builder.Services.AddHttpClient<MyTischtennisNewsService>(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(12);
+                client.MaxResponseContentBufferSize = 5 * 1024 * 1024;
+            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+                .AddHttpMessageHandler<MyTischtennisRequestHandler>();
             builder.Services.AddScoped<TeamService>();
             builder.Services.AddScoped<FileUploadService>();
             builder.Services.AddScoped<ContentPageService>();
@@ -40,11 +99,18 @@ namespace TT_Website
                     options.Cookie.Name = "TT_Website.Admin";
                     options.Cookie.HttpOnly = true;
                     options.Cookie.SameSite = SameSiteMode.Strict;
-                    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+                        ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
                     options.ExpireTimeSpan = TimeSpan.FromHours(2);
                     options.LoginPath = "/admin/login";
                     options.AccessDeniedPath = "/admin/login";
                     options.SlidingExpiration = true;
+                    options.Events.OnRedirectToLogin = context =>
+                    {
+                        context.Response.Redirect(context.Request.Path.StartsWithSegments("/mitglieder")
+                            ? "/mitglieder/login" : context.RedirectUri);
+                        return Task.CompletedTask;
+                    };
                 });
 
             builder.Services.AddAuthorization();
@@ -67,26 +133,39 @@ namespace TT_Website
                 .AddInteractiveServerComponents();
 
             var app = builder.Build();
+            app.Services.GetRequiredService<UploadStorage>();
 
             using (var scope = app.Services.CreateScope())
             {
                 var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                dbContext.Database.Migrate();
-
-                var seedService = scope.ServiceProvider.GetRequiredService<SiteSeedService>();
-                seedService.SeedAsync(
-                    scope.ServiceProvider.GetRequiredService<IWebHostEnvironment>(),
-                    scope.ServiceProvider.GetRequiredService<IConfiguration>()).GetAwaiter().GetResult();
+                DatabaseMaintenance.Verify(databaseConnectionString);
+                if (app.Environment.IsDevelopment())
+                {
+                    dbContext.Database.Migrate();
+                    if (builder.Configuration.GetValue("Database:SeedOnStartup", true))
+                        scope.ServiceProvider.GetRequiredService<SiteSeedService>().SeedAsync(
+                            app.Environment, builder.Configuration).GetAwaiter().GetResult();
+                }
+                else DatabaseMaintenance.RequireCurrentSchema(dbContext);
             }
 
+            app.UseForwardedHeaders();
             if (!app.Environment.IsDevelopment())
             {
                 app.UseExceptionHandler("/Error");
-                app.UseHsts();
+                if (builder.Configuration.GetValue("Hosting:HttpsRedirectionEnabled", true)) app.UseHsts();
             }
 
             app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
-            app.UseHttpsRedirection();
+            if (builder.Configuration.GetValue("Hosting:HttpsRedirectionEnabled", true))
+                app.UseWhen(context => context.Request.Path != "/health/ready", branch => branch.UseHttpsRedirection());
+            app.Use(async (context, next) =>
+            {
+                context.Response.Headers.XContentTypeOptions = "nosniff";
+                context.Response.Headers.XFrameOptions = "SAMEORIGIN";
+                context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+                await next();
+            });
 
             app.UseAuthentication();
             app.UseAuthorization();
@@ -113,15 +192,12 @@ namespace TT_Website
 
             app.MapPost("/admin/auth/login", async (
                 HttpContext context,
-                IConfiguration configuration,
-                IAntiforgery antiforgery) =>
+                IConfiguration configuration) =>
             {
-                await antiforgery.ValidateRequestAsync(context);
-
                 var form = await context.Request.ReadFormAsync();
                 var password = form["password"].ToString();
                 var returnUrl = GetSafeAdminReturnUrl(form["returnUrl"].ToString());
-                var adminPassword = configuration["AdminSettings:Password"];
+                var adminPassword = configuration["AdminSettings:PasswordHash"];
 
                 if (string.IsNullOrWhiteSpace(adminPassword) ||
                     !PasswordsMatch(password, adminPassword))
@@ -149,22 +225,19 @@ namespace TT_Website
                     });
 
                 return Results.Redirect(returnUrl);
-            }).RequireRateLimiting("admin-login");
+            }).AddEndpointFilter<ValidateAntiforgeryFilter>().RequireRateLimiting("admin-login");
 
             app.MapPost("/admin/auth/logout", async (
-                HttpContext context,
-                IAntiforgery antiforgery) =>
+                HttpContext context) =>
             {
-                await antiforgery.ValidateRequestAsync(context);
                 await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                 return Results.Redirect("/admin/login?loggedOut=1");
-            }).RequireAuthorization();
+            }).AddEndpointFilter<ValidateAntiforgeryFilter>().RequireAuthorization();
 
-            app.MapPost("/mitglieder/auth/login", async (HttpContext context, IAntiforgery antiforgery) =>
+            app.MapPost("/mitglieder/auth/login", async (HttpContext context, IConfiguration configuration) =>
             {
-                await antiforgery.ValidateRequestAsync(context);
                 var form = await context.Request.ReadFormAsync();
-                if (!PasswordsMatch(form["password"].ToString(), "test"))
+                if (!PasswordsMatch(form["password"].ToString(), configuration["MemberSettings:PasswordHash"]))
                     return Results.Redirect("/mitglieder/login?error=1");
 
                 var identity = new ClaimsIdentity(
@@ -172,12 +245,19 @@ namespace TT_Website
                     CookieAuthenticationDefaults.AuthenticationScheme);
                 await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
                 return Results.Redirect("/mitglieder/fotos");
-            }).RequireRateLimiting("admin-login");
+            }).AddEndpointFilter<ValidateAntiforgeryFilter>().RequireRateLimiting("admin-login");
 
             // MapStaticAssets only knows files that existed while publishing.
             // Uploaded images and documents are created at runtime and therefore
             // also need the conventional static-file middleware.
+            app.UseMiddleware<GalleryAccessMiddleware>();
             app.UseStaticFiles();
+            app.MapGet("/health/ready", async (HttpContext context, AppDbContext database) =>
+            {
+                if (context.Connection.RemoteIpAddress is not { } address || !IPAddress.IsLoopback(address)) return Results.NotFound();
+                return await database.Database.CanConnectAsync(context.RequestAborted)
+                    ? Results.Ok(new { status = "ready" }) : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            });
             app.MapStaticAssets();
             app.MapRazorComponents<App>()
                 .AddInteractiveServerRenderMode();
@@ -185,12 +265,15 @@ namespace TT_Website
             app.Run();
         }
 
-        private static bool PasswordsMatch(string submittedPassword, string configuredPassword)
+        public static bool PasswordsMatch(string submittedPassword, string? configuredPassword)
         {
-            var submittedHash = SHA256.HashData(Encoding.UTF8.GetBytes(submittedPassword));
-            var configuredHash = SHA256.HashData(Encoding.UTF8.GetBytes(configuredPassword));
-
-            return CryptographicOperations.FixedTimeEquals(submittedHash, configuredHash);
+            if (string.IsNullOrWhiteSpace(configuredPassword) || submittedPassword.Length > 1024) return false;
+            try
+            {
+                return new PasswordHasher<string>().VerifyHashedPassword("shared", configuredPassword, submittedPassword)
+                    != PasswordVerificationResult.Failed;
+            }
+            catch (FormatException) { return false; }
         }
 
         private static string GetSafeAdminReturnUrl(string? returnUrl)

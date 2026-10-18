@@ -20,6 +20,7 @@
                 <p class="eyebrow">Verein</p>
                 <h2>Vereinsnews</h2>
             </div>
+            <a class="btn btn-outline-primary" href="/news/alle">Alle Vereinsnews</a>
         </div>
 
         @if (newsPosts.Count == 0)
@@ -51,7 +52,7 @@
                         <div>
                             <span>Vereinsnews · @post.CreatedAt.ToString("dd.MM.yyyy")</span>
                             <h3>@post.Title</h3>
-                            <p>@GetTeaser(post.Content)</p>
+                            <p>@NewsTeaser.Create(post.Content, 180)</p>
                             <small>Weiterlesen →</small>
                         </div>
                     </a>
@@ -67,7 +68,7 @@
                 <h2>myTischtennis News</h2>
             </div>
             <a class="btn btn-outline-primary" href="https://www.mytischtennis.de/news/alle-news" target="_blank" rel="noopener">
-                Öffnen
+                Alle myTischtennis-News
             </a>
         </div>
 
@@ -119,11 +120,11 @@
 
     protected override async Task OnInitializedAsync()
     {
-        newsPosts = await NewsService.GetPublishedAsync();
+        newsPosts = await NewsService.GetLatestAsync(5);
 
         try
         {
-            myTischtennisNews = await MyTischtennisNewsService.GetLatestAsync();
+            myTischtennisNews = await MyTischtennisNewsService.GetLatestAsync(5);
 
             if (myTischtennisNews.Count == 0)
             {
@@ -136,7 +137,4 @@
         }
     }
 
-    private static string GetTeaser(string content) => string.IsNullOrWhiteSpace(content)
-        ? "Mehr Informationen folgen in Kürze."
-        : content.Length <= 180 ? content : $"{content[..177]}…";
 }

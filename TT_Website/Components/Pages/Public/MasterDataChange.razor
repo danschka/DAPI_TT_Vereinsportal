@@ -107,11 +107,6 @@
             statusClass = "alert-success";
             form = new MasterDataChangeForm();
         }
-        catch (InvalidOperationException ex)
-        {
-            statusMessage = ex.Message;
-            statusClass = "alert-warning";
-        }
         catch
         {
             statusMessage = "Die Angaben konnten aktuell nicht per E-Mail versendet werden. Bitte versuche es später erneut oder kontaktiere den Verein direkt.";

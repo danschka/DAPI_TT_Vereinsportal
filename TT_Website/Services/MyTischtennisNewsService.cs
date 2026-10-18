@@ -13,14 +13,24 @@ public class MyTischtennisNewsService
     private const string NewsOverviewUrl = "https://www.mytischtennis.de/news/alle-news";
     private static readonly Uri BaseUri = new("https://www.mytischtennis.de");
     private readonly HttpClient _httpClient;
+    private readonly RemoteDocumentCache? cache;
 
-    public MyTischtennisNewsService(HttpClient httpClient)
+    public MyTischtennisNewsService(HttpClient httpClient, RemoteDocumentCache? cache = null)
     {
         _httpClient = httpClient;
-        _httpClient.Timeout = TimeSpan.FromSeconds(12);
+        this.cache = cache;
     }
 
     public async Task<IReadOnlyList<MyTischtennisNewsItem>> GetLatestAsync(int maxItems = 6)
+    {
+        var html = cache is null ? await FetchAsync() : await cache.GetAsync(BaseUriForNews, FetchAsync);
+        var doc = new HtmlDocument();
+        doc.LoadHtml(html);
+        return ExtractNewsItems(doc, Math.Clamp(maxItems, 1, 20));
+    }
+
+    private static readonly Uri BaseUriForNews = new(NewsOverviewUrl);
+    private async Task<string> FetchAsync()
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, NewsOverviewUrl);
         request.Headers.UserAgent.ParseAdd("TT_Website/1.0");
@@ -28,11 +38,7 @@ public class MyTischtennisNewsService
         using var response = await _httpClient.SendAsync(request);
         response.EnsureSuccessStatusCode();
 
-        var html = await response.Content.ReadAsStringAsync();
-        var doc = new HtmlDocument();
-        doc.LoadHtml(html);
-
-        return ExtractNewsItems(doc, maxItems);
+        return await response.Content.ReadAsStringAsync();
     }
 
     private static IReadOnlyList<MyTischtennisNewsItem> ExtractNewsItems(HtmlDocument doc, int maxItems)
@@ -48,7 +54,8 @@ public class MyTischtennisNewsService
                 continue;
 
             var url = ToAbsoluteUrl(href);
-            if (url.EndsWith("/news/alle-news", StringComparison.OrdinalIgnoreCase) ||
+            if (url is null || !SafeUrls.IsMyTischtennis(new Uri(url)) ||
+                url.EndsWith("/news/alle-news", StringComparison.OrdinalIgnoreCase) ||
                 !seenUrls.Add(url))
             {
                 continue;
@@ -136,12 +143,9 @@ public class MyTischtennisNewsService
         return string.IsNullOrWhiteSpace(src) ? null : ToAbsoluteUrl(src);
     }
 
-    private static string ToAbsoluteUrl(string value)
+    private static string? ToAbsoluteUrl(string value)
     {
-        if (Uri.TryCreate(value, UriKind.Absolute, out var absoluteUri))
-            return absoluteUri.ToString();
-
-        return new Uri(BaseUri, value).ToString();
+        return Uri.TryCreate(BaseUri, value, out var uri) ? SafeUrls.HttpOrNull(uri.AbsoluteUri) : null;
     }
 
     private static string CleanText(string text)

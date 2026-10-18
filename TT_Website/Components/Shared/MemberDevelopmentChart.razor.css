@@ -1,0 +1,43 @@
+.member-chart-plot { position: relative; min-width: 0; }
+.member-chart-plot svg { display: block; }
+.member-chart-plot .member-chart-point {
+    position: absolute;
+    width: 32px;
+    height: 32px;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    transform: translate(-50%, -50%);
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: none;
+    touch-action: manipulation;
+}
+.member-chart-point:focus-visible { outline: 2px solid var(--club-blue); outline-offset: 2px; }
+.member-chart-point:hover, .member-chart-point:focus { z-index: 2; }
+.member-chart-tooltip {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 50%;
+    transform: translateX(-50%);
+    display: grid;
+    gap: 4px;
+    width: max-content;
+    padding: 8px 12px;
+    border: 1px solid rgba(255, 255, 255, .82);
+    border-radius: 7px;
+    background: #172033;
+    color: #fff;
+    font-size: 13px;
+    line-height: 1.4;
+    white-space: nowrap;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+}
+.member-chart-point:hover .member-chart-tooltip,
+.member-chart-point:focus .member-chart-tooltip { opacity: 1; }
+.member-chart-tooltip--start { left: 0; transform: none; }
+.member-chart-tooltip--end { right: 0; left: auto; transform: none; }
+.member-chart-tooltip--below { top: calc(100% + 4px); bottom: auto; }

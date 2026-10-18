@@ -52,6 +52,7 @@ public class ContentPageService
     public async Task<ContentPage?> GetBySlugAsync(string slug)
     {
         var page = await _context.ContentPages
+            .AsSplitQuery()
             .Include(x => x.GalleryGroups.OrderBy(group => group.SortOrder))
             .ThenInclude(x => x.GalleryGroup)
             .ThenInclude(x => x!.Images.OrderBy(image => image.SortOrder))
@@ -199,6 +200,7 @@ public class ContentPageService
         if (page is null)
             return;
 
+        page.GalleryGroups = page.GalleryGroups.Where(x => x.GalleryGroup?.IsPublic == true).ToList();
         foreach (var assignment in page.GalleryGroups)
         {
             if (assignment.GalleryGroup is null)

@@ -1,0 +1,8 @@
+﻿.card, .card-body { min-width: 0; }
+.card-title, .card-text { overflow-wrap: anywhere; }
+@media (max-width: 780px) {
+    .row { margin-right: 0; margin-left: 0; }
+    .row > div { width: 100%; padding-right: 0; padding-left: 0; }
+    .card-body { padding: 1rem; }
+    .btn { display: block; width: 100%; min-height: 44px; }
+}

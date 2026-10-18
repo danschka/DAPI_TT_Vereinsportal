@@ -1,0 +1,11 @@
+[Unit]
+Description=Taegliche TT-Bogen-Sicherung um 03:15 Serverzeit
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+RandomizedDelaySec=300
+Persistent=true
+Unit=tt-bogen-backup.service
+
+[Install]
+WantedBy=timers.target

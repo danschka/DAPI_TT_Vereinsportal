@@ -102,10 +102,6 @@
 
             SetMessage("Dein Antrag wurde erfolgreich gespeichert und per E-Mail versendet.", "alert-success");
         }
-        catch (InvalidOperationException ex)
-        {
-            SetMessage($"Dein Antrag wurde gespeichert. {ex.Message}", "alert-warning");
-        }
         catch
         {
             SetMessage("Dein Antrag wurde gespeichert. Der E-Mail-Versand ist aktuell noch nicht eingerichtet.", "alert-warning");

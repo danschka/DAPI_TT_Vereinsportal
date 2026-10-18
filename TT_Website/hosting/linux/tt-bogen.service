@@ -1,0 +1,40 @@
+[Unit]
+Description=TSV 1883 Bogen Vereinsportal
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=tt-bogen
+Group=tt-bogen
+WorkingDirectory=/var/www/tt-bogen/current
+ExecStart=/usr/bin/dotnet /var/www/tt-bogen/current/TT_Website.dll
+EnvironmentFile=/etc/tt-bogen/environment
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5000
+Environment=DOTNET_NOLOGO=true
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+KillSignal=SIGINT
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/tt-bogen
+ReadOnlyPaths=/etc/tt-bogen
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SyslogIdentifier=tt-bogen
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

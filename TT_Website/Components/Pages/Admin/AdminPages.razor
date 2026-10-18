@@ -1,3 +1,4 @@
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
 @page "/admin/pages"
 @rendermode InteractiveServer
 
@@ -347,7 +348,7 @@
             "galerie" => "/gallery",
             "archiv" => "/archiv",
             "links" => "/links",
-            "webshop" => page.ExternalUrl ?? "https://de.butterfly.tt/",
+            "webshop" => SafeUrls.HttpOrNull(page.ExternalUrl) ?? "https://de.butterfly.tt/",
             "impressum" => "/impressum",
             "datenschutz" => "/datenschutz",
             _ => $"/seite/{page.Slug}"

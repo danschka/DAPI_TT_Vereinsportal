@@ -61,6 +61,7 @@ public class NewsService
             .AsNoTracking()
             .Where(x => x.IsPublished)
             .OrderByDescending(x => x.CreatedAt)
+            .ThenByDescending(x => x.Id)
             .Take(count)
             .ToListAsync();
 
@@ -71,6 +72,14 @@ public class NewsService
     public async Task<NewsPost?> GetByIdAsync(int id)
     {
         return await _context.NewsPosts.FindAsync(id);
+    }
+
+    public async Task<NewsPost?> GetPublishedByIdAsync(int id)
+    {
+        var post = await _context.NewsPosts.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == id && x.IsPublished);
+        if (post is not null) ClearMissingImagePaths([post]);
+        return post;
     }
 
     public async Task UpdateAsync(NewsPost newsPost)

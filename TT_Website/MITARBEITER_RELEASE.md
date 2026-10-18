@@ -9,8 +9,9 @@ Mitarbeiter-Release-erstellen.bat
 ## Erstes Einrichten
 
 1. `Mitarbeiter-Release-erstellen.bat` doppelt anklicken.
-2. Die eigene `tt_website.db` nach `artifacts\TT_Website_Mitarbeiter_win-x64` kopieren.
-3. Im erzeugten Ordner `Website_starten.bat` ausführen.
+2. Die verschlüsselte `tt_website.encrypted.db` nach `artifacts\TT_Website_Mitarbeiter_win-x64` kopieren und den Schlüssel separat gemäß [SERVERBEREITSTELLUNG.md](SERVERBEREITSTELLUNG.md) konfigurieren. Eine vorhandene Klartextdatenbank zuerst mit dem dort beschriebenen Export übernehmen.
+3. Die vorhandene `appsettings.Authentication.json` bleibt im Repository-Arbeitsordner und wird nicht ins Publish kopiert. Der lokale Launcher findet Schlüssel, Authentifizierungskonfiguration, Uploads und Data-Protection-Keys dort automatisch. Bei einem abweichenden Speicherort die im Launcher verwendeten Umgebungsvariablen vorher selbst setzen.
+4. Im erzeugten Ordner `Website_starten.bat` ausführen. Er bindet ausschließlich `localhost` und verwendet die lokale Development-Umgebung.
 
 ## Nach einem Pull
 
@@ -18,6 +19,6 @@ Mitarbeiter-Release-erstellen.bat
 2. `Mitarbeiter-Release-erstellen.bat` erneut ausführen.
 3. `Website_starten.bat` starten.
 
-Der Publish aktualisiert die Programmdateien, löscht aber keine vorhandene `tt_website.db`. Beim Start aktualisieren Entity-Framework-Migrationen bei Bedarf das Datenbankschema. Lokale Datenbanken, Uploads und der gesamte `artifacts`-Ordner bleiben durch `.gitignore` unveröffentlicht.
+Der Publish aktualisiert die Programmdateien, löscht aber keine vorhandene `tt_website.encrypted.db`. Ausschließlich in Development werden Migrationen und lokale Seeds beim Start ausgeführt. Production verlangt einen vorhandenen passenden Datenbankstand und führt keine Seeds aus. Lokale Datenbanken, Uploads, Authentifizierungskonfiguration und der gesamte `artifacts`-Ordner bleiben unveröffentlicht.
 
-Wenn die Datenbank auf hochgeladene Bilder oder Dokumente verweist, muss zusätzlich der zugehörige Ordner `wwwroot\uploads` übernommen werden.
+Uploads liegen für den lokalen Launcher dauerhaft unter `wwwroot\uploads` im Repository-Arbeitsordner. Hetzner verwendet dagegen die getrennten Verzeichnisse und Abläufe aus [DEPLOYMENT.md](DEPLOYMENT.md).
