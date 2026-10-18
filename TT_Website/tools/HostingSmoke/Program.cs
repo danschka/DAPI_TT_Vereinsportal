@@ -16,6 +16,8 @@ using System.Text.Json;
 using TT_Website.Services;
 using Microsoft.Extensions.Configuration;
 
+try
+{
 var repository = Directory.GetCurrentDirectory();
 if (args.Contains("--verify-local"))
 {
@@ -259,4 +261,10 @@ finally
 {
     if (!process.HasExited) { process.Kill(entireProcessTree: true); process.WaitForExit(); }
     Directory.Delete(root, true);
+}
+}
+catch (Exception exception)
+{
+    Console.Error.WriteLine("Hosting-Prüfung fehlgeschlagen: " + exception.Message);
+    Environment.ExitCode = 1;
 }
