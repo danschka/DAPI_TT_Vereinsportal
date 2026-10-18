@@ -1,5 +1,18 @@
 .member-chart-plot { position: relative; min-width: 0; }
 .member-chart-plot svg { display: block; }
+.member-chart-date {
+    position: absolute;
+    top: calc(83.333333% + 8px);
+    transform: translateX(-50%);
+    display: grid;
+    gap: 2px;
+    color: #172033;
+    font-size: clamp(.625rem, 2.5vw, .85rem);
+    line-height: 1.3;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+}
 .member-chart-plot .member-chart-point {
     position: absolute;
     width: 32px;

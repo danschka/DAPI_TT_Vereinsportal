@@ -7,6 +7,7 @@
 
 @inject ContentPageService ContentPageService
 @inject GalleryService GalleryService
+@inject FileUploadService FileUploadService
 
 <h1>Seiteninhalte bearbeiten</h1>
 
@@ -15,12 +16,21 @@
     <div class="alert @messageClass">@message</div>
 }
 
+@if (CanEditImages)
+{
+    <section class="content-card page-content-preview" aria-label="Seitenvorschau">
+        <h2>Seitenvorschau: @currentPage.Title</h2>
+        <p class="form-text">Änderungen an Größe und Bildposition erscheinen hier direkt. Auf schmalen Handydisplays stehen seitliche Bilder über dem Text.</p>
+        <CmsContentBlocks Blocks="BuildContentBlocks()" />
+    </section>
+}
+
 <section class="admin-grid">
     <div class="content-card">
         <h2>Text bearbeiten</h2>
 
         <label class="form-label">Seite</label>
-        <InputSelect class="form-select" @bind-Value="selectedEditPageId" @bind-Value:after="LoadSelectedPage">
+        <InputSelect class="form-select" @bind-Value="selectedEditPageId" @bind-Value:after="LoadSelectedPage" disabled="@isUploadingImage">
             <option value="0">Seite wählen</option>
             @foreach (var pageOption in pages)
             {
@@ -44,11 +54,15 @@
                 <div>
                     <label class="form-label">Seiteninhalt</label>
                     <div class="form-text">
-                        Feste Struktur: Unterüberschrift und Text. Weitere Abschnitte können beliebig ergänzt werden.
+                        Abschnitte lassen sich ergänzen und verschieben. Bilder können neben, über oder unter dem Text stehen; auf dem Handy bleiben sie ohne Überlappung lesbar.
                     </div>
                 </div>
                 <div class="button-row compact">
                     <button class="btn btn-outline-primary" type="button" @onclick="AddTextCard">Abschnitt hinzufügen</button>
+                    @if (CanEditImages)
+                    {
+                        <button class="btn btn-outline-primary" type="button" @onclick="AddImageCard">Bildabschnitt hinzufügen</button>
+                    }
                 </div>
             </div>
 
@@ -58,9 +72,9 @@
                     var cardIndex = index;
                     var card = contentBlocks[cardIndex];
 
-                    <article class="admin-text-card-editor">
+                    <article class="admin-text-card-editor" @key="card">
                         <div class="admin-text-card-editor__header">
-                            <strong>Textabschnitt @(cardIndex + 1)</strong>
+                            <strong>@(card.ImageOnly ? "Bildabschnitt" : "Textabschnitt") @(cardIndex + 1)</strong>
                             <div class="button-row compact">
                                 <button class="btn btn-outline-secondary btn-sm"
                                         type="button"
@@ -83,11 +97,45 @@
                             </div>
                         </div>
 
+                        @if (!card.ImageOnly)
+                        {
                         <label class="form-label">Unterüberschrift</label>
                         <InputText class="form-control" @bind-Value="card.Heading" placeholder="z. B. Was macht uns aus?" />
 
                         <label class="form-label">Text</label>
                         <InputTextArea class="form-control textarea-md" @bind-Value="card.Text" />
+                        }
+
+                        @if (CanEditImages || !string.IsNullOrWhiteSpace(card.ImagePath))
+                        {
+                            <fieldset class="page-image-editor" disabled="@isUploadingImage">
+                                <legend>Bild für diesen Abschnitt</legend>
+                                <label class="form-label">@(string.IsNullOrWhiteSpace(card.ImagePath) ? "Bild hochladen" : "Bild ersetzen")</label>
+                                <InputFile OnChange="e => UploadSectionImage(e, card)" accept="image/jpeg,image/png,image/webp,image/gif" />
+                                <p class="form-text">JPG, PNG, WEBP oder GIF, bis 10 MB. Das Bild wird zusammen mit der Seite veröffentlicht.</p>
+                                @if (!string.IsNullOrWhiteSpace(card.ImagePath))
+                                {
+                                    <img class="page-image-editor__thumbnail" src="@card.ImagePath" alt="Bildvorschau" />
+                                    <label class="form-label">Bildbreite: @card.ImageWidth %</label>
+                                    <input class="form-range" type="range" min="10" max="100" step="5" @bind="card.ImageWidth" @bind:event="oninput" aria-label="Bildbreite in Prozent" />
+                                    <label class="form-label">Position</label>
+                                    <InputSelect class="form-select" @bind-Value="card.ImagePlacement">
+                                        <option value="above">Über dem Text / mittig</option>
+                                        @if (!card.ImageOnly)
+                                        {
+                                            <option value="left">Links neben dem Text</option>
+                                            <option value="right">Rechts neben dem Text</option>
+                                            <option value="below">Unter dem Text</option>
+                                        }
+                                    </InputSelect>
+                                    <label class="form-label">Bildbeschreibung (Alternativtext)</label>
+                                    <InputText class="form-control" @bind-Value="card.ImageAlt" />
+                                    <label class="form-label">Bildunterschrift (optional)</label>
+                                    <InputText class="form-control" @bind-Value="card.ImageCaption" />
+                                    <button class="btn btn-outline-secondary btn-sm" type="button" @onclick="() => card.ImagePath = null">Bild aus Abschnitt entfernen</button>
+                                }
+                            </fieldset>
+                        }
                     </article>
                 }
             </div>
@@ -116,7 +164,7 @@
             }
 
             <div class="button-row">
-                <button class="btn btn-primary" type="button" @onclick="SavePage">Speichern</button>
+                <button class="btn btn-primary" type="button" @onclick="SavePage" disabled="@isUploadingImage">@(isUploadingImage ? "Bild wird hochgeladen …" : "Speichern")</button>
             </div>
         }
     </div>
@@ -170,7 +218,7 @@
                         }
                     </td>
                     <td class="text-end">
-                        <button class="btn btn-outline-primary btn-sm" type="button" @onclick="() => EditPage(contentPageItem)">Bearbeiten</button>
+                        <button class="btn btn-outline-primary btn-sm" type="button" disabled="@isUploadingImage" @onclick="() => EditPage(contentPageItem)">Bearbeiten</button>
                     </td>
                 </tr>
             }
@@ -188,6 +236,8 @@
     private int selectedEditPageId;
     private int selectedPageId;
     private int selectedGroupId;
+    private bool isUploadingImage;
+    private bool CanEditImages => currentPage.Id > 0 && GetPublicRoute(currentPage).StartsWith("/seite/", StringComparison.Ordinal);
 
     protected override async Task OnInitializedAsync()
     {
@@ -252,6 +302,23 @@
         contentBlocks.Add(new EditableContentBlock());
     }
 
+    private void AddImageCard() => contentBlocks.Add(new EditableContentBlock { ImageOnly = true });
+
+    private async Task UploadSectionImage(InputFileChangeEventArgs args, EditableContentBlock card)
+    {
+        if (isUploadingImage) return;
+        isUploadingImage = true;
+        try
+        {
+            var path = await FileUploadService.SaveAsync(args.File, "pages", UploadFileKind.Image, 10 * 1024 * 1024);
+            card.ImagePath = path;
+            SetMessage("Bild hochgeladen. Größe und Position einstellen und anschließend die Seite speichern.", "alert-success");
+        }
+        catch (InvalidOperationException ex) { SetMessage(ex.Message, "alert-warning"); }
+        catch (IOException) { SetMessage("Das Bild konnte nicht gespeichert werden. Bitte erneut versuchen.", "alert-danger"); }
+        finally { isUploadingImage = false; }
+    }
+
     private void RemoveContentBlock(int index)
     {
         if (contentBlocks.Count <= 1 || index < 0 || index >= contentBlocks.Count)
@@ -272,29 +339,26 @@
 
     private string SerializeContentBlocks()
     {
-        return string.Join(
-            $"{Environment.NewLine}{Environment.NewLine}",
-            contentBlocks
-                .Where(card => !string.IsNullOrWhiteSpace(card.Heading) || !string.IsNullOrWhiteSpace(card.Text))
-                .Select(card =>
-                {
-                    var heading = card.Heading?.Trim() ?? "";
-                    var text = card.Text?.Trim() ?? "";
-
-                    return string.IsNullOrWhiteSpace(heading)
-                        ? text
-                        : $"### {heading}{Environment.NewLine}{text}";
-                }));
+        return CmsContentParser.Serialize(BuildContentBlocks());
     }
+
+    private IReadOnlyList<CmsContentBlock> BuildContentBlocks() => contentBlocks
+        .Select(card => new CmsContentBlock(card.Heading, card.Text, card.ImagePath,
+            card.ImagePlacement, card.ImageWidth, card.ImageAlt, card.ImageCaption, !card.ImageOnly)).ToList();
 
     private static List<EditableContentBlock> ParseContentBlocks(string content)
     {
         var blocks = CmsContentParser.Parse(content)
-            .Where(block => !block.IsImage)
             .Select(block => new EditableContentBlock
             {
                 Heading = block.Heading ?? "",
-                Text = block.Text
+                Text = block.IsImage ? "" : block.Text,
+                ImagePath = block.ImagePath,
+                ImageWidth = block.ImageWidth,
+                ImagePlacement = block.ImagePlacement,
+                ImageAlt = block.ImageAlt ?? "",
+                ImageCaption = block.ImageCaption ?? (block.IsImage ? block.Text : ""),
+                ImageOnly = block.IsImage
             })
             .ToList();
 
@@ -359,5 +423,11 @@
     {
         public string Heading { get; set; } = "";
         public string Text { get; set; } = "";
+        public string? ImagePath { get; set; }
+        public int ImageWidth { get; set; } = 50;
+        public string ImagePlacement { get; set; } = "above";
+        public string ImageAlt { get; set; } = "";
+        public string ImageCaption { get; set; } = "";
+        public bool ImageOnly { get; set; }
     }
 }

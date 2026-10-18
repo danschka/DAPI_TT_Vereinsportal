@@ -1,0 +1,46 @@
+@page "/mitglieder/dokumente"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Member,Admin")]
+@using TT_Website.Models
+@using TT_Website.Services
+@inject DownloadService DownloadService
+
+<PageTitle>Dokumente – Mitgliederbereich</PageTitle>
+<header class="plain-page-header">
+    <p class="eyebrow">Mitgliederbereich</p>
+    <h1>Dokumente</h1>
+    <p>Die hochgeladenen Vereinsdokumente zum Öffnen und Herunterladen.</p>
+</header>
+
+<MemberNavigation />
+
+@if (documents.Count == 0)
+{
+    <section class="content-card empty-state">
+        <h2>Noch keine Dokumente vorhanden</h2>
+        <p class="text-muted">Sobald Dokumente im Adminbereich hochgeladen wurden, erscheinen sie hier.</p>
+    </section>
+}
+else
+{
+    <div class="download-list">
+        @foreach (var document in documents)
+        {
+            <article class="download-card">
+                <div>
+                    <p class="download-card__type">Dokument</p>
+                    <h2>@document.Title</h2>
+                    <p class="text-muted">Hochgeladen am @document.UploadedAt.ToString("dd.MM.yyyy")</p>
+                </div>
+                <div class="button-row">
+                    <a class="btn btn-outline-primary" href="@document.FilePath" target="_blank" rel="noopener noreferrer" aria-label="@($"{document.Title} öffnen")">Öffnen</a>
+                    <a class="btn btn-primary" href="@document.FilePath" download aria-label="@($"{document.Title} herunterladen")">Herunterladen</a>
+                </div>
+            </article>
+        }
+    </div>
+}
+
+@code {
+    private List<DownloadDocument> documents = [];
+    protected override async Task OnInitializedAsync() => documents = await DownloadService.GetAllAsync();
+}

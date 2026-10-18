@@ -1,0 +1,3 @@
+.member-navigation { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; }
+.member-navigation ::deep .btn { width: auto; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.member-navigation ::deep .active { background: var(--club-blue); border-color: var(--club-blue); color: #fff; }

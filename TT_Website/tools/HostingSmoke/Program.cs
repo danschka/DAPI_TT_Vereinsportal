@@ -119,6 +119,13 @@ await using (var database = new AppDbContext(new DbContextOptionsBuilder<AppDbCo
     var published = new NewsPost { Title = "Published smoke", IsPublished = true };
     var draft = new NewsPost { Title = "Private draft smoke", IsPublished = false };
     database.NewsPosts.AddRange(published, draft);
+    database.ContentPages.Add(new ContentPage
+    {
+        Title = "Bildlayout-Test", Slug = "bildlayout-test", ShowInNavigation = false, IsActive = true,
+        Content = CmsContentParser.Serialize(new[] { "left", "right", "above", "below" }.Select(placement =>
+            new CmsContentBlock("Bildposition " + placement, "Dieser Text bleibt unverändert lesbar.\n\nAuch weitere Absätze bleiben erhalten.",
+                "/uploads/pages/layout-test.png", placement, 40, "Layout-Testbild", "Bildunterschrift", true)))
+    });
     database.NewsPosts.AddRange(Enumerable.Range(1, 40).Select(index => new NewsPost
     {
         Title = $"Browser test news {index}", Content = "A test article for virtualized pagination.",
@@ -129,6 +136,8 @@ await using (var database = new AppDbContext(new DbContextOptionsBuilder<AppDbCo
 }
 foreach (var file in new[] { "public.png", "private.png" })
     File.WriteAllBytes(Path.Combine(uploads, "gallery", file), Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jMsUAAAAASUVORK5CYII="));
+Directory.CreateDirectory(Path.Combine(uploads, "pages"));
+File.Copy(Path.Combine(uploads, "gallery", "public.png"), Path.Combine(uploads, "pages", "layout-test.png"));
 var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
 var port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
 var httpListener = new TcpListener(IPAddress.Loopback, 0); httpListener.Start();
@@ -175,7 +184,7 @@ try
         await Task.Delay(100);
     }
     var routes = typeof(TT_Website.Program).Assembly.GetTypes().SelectMany(type => type.GetCustomAttributes(typeof(RouteAttribute), false).Cast<RouteAttribute>())
-        .Select(route => route.Template).Where(route => !route.Contains('{') && !route.StartsWith("/admin") && route != "/mitglieder/fotos" && route != "/Error")
+        .Select(route => route.Template).Where(route => !route.Contains('{') && !route.StartsWith("/admin") && (!route.StartsWith("/mitglieder/") || route == "/mitglieder/login") && route != "/Error")
         .Distinct().ToList();
     using (var loopback = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }))
     {
@@ -191,6 +200,7 @@ try
     }
     using (var response = await anonymous.GetAsync("/admin")) Assert(response.StatusCode == HttpStatusCode.Redirect, "Anonymous admin access rejected");
     using (var response = await anonymous.GetAsync("/mitglieder/fotos")) Assert(response.StatusCode == HttpStatusCode.Redirect, "Anonymous members page rejected");
+    using (var response = await anonymous.GetAsync("/mitglieder/dokumente")) Assert(response.StatusCode == HttpStatusCode.Redirect, "Anonymous members documents rejected");
     using (var response = await anonymous.GetAsync("/uploads/gallery/private.png")) Assert(response.StatusCode == HttpStatusCode.NotFound, "Anonymous private image rejected");
     using (var response = await anonymous.GetAsync("/uploads/gallery/public.png")) Assert(response.IsSuccessStatusCode && response.Headers.CacheControl!.NoStore, "Public image works without shared caching");
     using (var response = await anonymous.GetAsync($"/news/{draftId}")) Assert(!(await response.Content.ReadAsStringAsync()).Contains("Private draft smoke"), "Draft not visible by guessed ID");
@@ -229,6 +239,7 @@ try
     }
     using (var response = await Login(member, "Member", memberPassword)) Assert(response.StatusCode == HttpStatusCode.Redirect && response.Headers.Location!.ToString() == "/mitglieder/fotos", "Configured member login works");
     using (var response = await member.GetAsync("/mitglieder/fotos")) Assert(response.IsSuccessStatusCode, "Authenticated members page works");
+    using (var response = await member.GetAsync("/mitglieder/dokumente")) Assert(response.IsSuccessStatusCode, "Authenticated members documents work");
     using (var response = await member.GetAsync("/uploads/gallery/private.png")) Assert(response.IsSuccessStatusCode && response.Headers.CacheControl!.NoStore, "Member can read private image without caching");
     using (var response = await member.GetAsync("/admin")) Assert(response.StatusCode == HttpStatusCode.Redirect, "Member cannot enter admin area");
     using (var response = await Login(anonymous, "Admin", "admin123")) Assert(response.Headers.Location!.ToString().Contains("error=1"), "Old admin password rejected");

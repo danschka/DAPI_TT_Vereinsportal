@@ -49,11 +49,17 @@
                     </g>
                 }
 
-                @foreach (var label in xLabels)
-                {
-                    @GetLabelMarkup(label)
-                }
             </svg>
+            @foreach (var label in xLabels)
+            {
+                <span class="member-chart-date" style="left:@(Format(label.X / 1160 * 100))%">
+                    <span>@label.Top</span>
+                    @if (!string.IsNullOrWhiteSpace(label.Bottom))
+                    {
+                        <span>@label.Bottom</span>
+                    }
+                </span>
+            }
             @foreach (var point in chartPoints)
             {
                 <button type="button" class="btn member-chart-point"
@@ -137,21 +143,6 @@
     private static string Format(double value)
     {
         return value.ToString("0.##", CultureInfo.InvariantCulture);
-    }
-
-    private static MarkupString GetLabelMarkup(XAxisLabel label)
-    {
-        var x = Format(label.X);
-        var top = System.Net.WebUtility.HtmlEncode(label.Top);
-        var bottom = System.Net.WebUtility.HtmlEncode(label.Bottom);
-
-        if (string.IsNullOrWhiteSpace(label.Bottom))
-            return new MarkupString($"""<text class="member-line-chart__label" x="{x}" y="324" text-anchor="middle">{top}</text>""");
-
-        return new MarkupString($"""
-            <text class="member-line-chart__label" x="{x}" y="324" text-anchor="middle">{top}</text>
-            <text class="member-line-chart__label" x="{x}" y="344" text-anchor="middle">{bottom}</text>
-            """);
     }
 
     private sealed record ChartPoint(

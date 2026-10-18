@@ -28,15 +28,7 @@ else
         </section>
     }
 
-    <section class="cms-section-list">
-        @foreach (var section in CmsContentParser.Parse(contentPage.Content).Where(x => !x.IsImage))
-        {
-            <article class="content-card cms-text-card">
-                @if (!string.IsNullOrWhiteSpace(section.Heading)) { <p class="cms-text-card__question">@section.Heading</p> }
-                <p>@section.Text</p>
-            </article>
-        }
-    </section>
+    <CmsContentBlocks Blocks="CmsContentParser.Parse(contentPage.Content)" />
 
     @if (contentPage.ShowMap)
     {

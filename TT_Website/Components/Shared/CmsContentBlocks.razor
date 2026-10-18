@@ -1,0 +1,38 @@
+@using TT_Website.Models
+@using TT_Website.Services
+@inject IWebHostEnvironment Environment
+
+<section class="cms-section-list">
+    @foreach (var block in Blocks)
+    {
+        var imagePath = WebFilePathValidator.GetExistingPath(Environment, block.ImagePath);
+        var placement = CmsContentParser.NormalizePlacement(block.ImagePlacement);
+        <article class="content-card cms-text-card cms-flow cms-flow--@placement" style="--image-width:@(Math.Clamp(block.ImageWidth, 10, 100))%">
+            @if (imagePath is not null && placement != "below")
+            {
+                @Image(block, imagePath)
+            }
+            @if (!block.IsImage)
+            {
+                @if (!string.IsNullOrWhiteSpace(block.Heading)) { <h2 class="cms-text-card__question">@block.Heading</h2> }
+                @if (!string.IsNullOrWhiteSpace(block.Text)) { <p>@block.Text</p> }
+            }
+            @if (imagePath is not null && placement == "below")
+            {
+                @Image(block, imagePath)
+            }
+        </article>
+    }
+</section>
+
+@code {
+    [Parameter] public IReadOnlyList<CmsContentBlock> Blocks { get; set; } = [];
+
+    private RenderFragment Image(CmsContentBlock block, string path) => @<figure class="cms-flow__image">
+        <img src="@path" alt="@(block.ImageAlt ?? "")" loading="lazy" />
+        @if (!string.IsNullOrWhiteSpace(block.ImageCaption ?? (block.IsImage ? block.Text : null)))
+        {
+            <figcaption>@(block.ImageCaption ?? block.Text)</figcaption>
+        }
+    </figure>;
+}

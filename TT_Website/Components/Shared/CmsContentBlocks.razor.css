@@ -1,0 +1,14 @@
+.cms-section-list { container-type: inline-size; }
+.cms-flow { display: flow-root; min-width: 0; overflow-wrap: anywhere; }
+.cms-flow__image { width: var(--image-width, 50%); max-width: 100%; margin: 0 auto 1rem; }
+.cms-flow__image img { display: block; width: 100%; height: auto; border-radius: 8px; }
+.cms-flow__image figcaption { margin-top: .5rem; color: var(--muted); font-size: .9rem; line-height: 1.5; white-space: pre-line; }
+.cms-flow--left .cms-flow__image { float: left; margin: 0 0 1rem; padding-right: 1.25rem; }
+.cms-flow--right .cms-flow__image { float: right; margin: 0 0 1rem; padding-left: 1.25rem; }
+.cms-flow--below .cms-flow__image { margin: 1rem auto 0; }
+@media (max-width: 640px) {
+    .cms-flow--left .cms-flow__image, .cms-flow--right .cms-flow__image { float: none; margin: 0 auto 1rem; padding: 0; }
+}
+@container (max-width: 640px) {
+    .cms-flow--left .cms-flow__image, .cms-flow--right .cms-flow__image { float: none; margin: 0 auto 1rem; padding: 0; }
+}

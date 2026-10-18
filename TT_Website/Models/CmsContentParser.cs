@@ -1,18 +1,53 @@
+using System.Text.Json;
+
 namespace TT_Website.Models;
 
-public sealed record CmsContentBlock(string? Heading, string Text, string? ImagePath = null)
+public sealed record CmsContentBlock(string? Heading, string Text, string? ImagePath = null,
+    string ImagePlacement = "above", int ImageWidth = 50, string? ImageAlt = null,
+    string? ImageCaption = null, bool TextWithImage = false)
 {
-    public bool IsImage => !string.IsNullOrWhiteSpace(ImagePath);
+    public bool HasImage => !string.IsNullOrWhiteSpace(ImagePath);
+    public bool IsImage => HasImage && !TextWithImage;
 }
 
 public static class CmsContentParser
 {
+    private const string RichContentPrefix = ":::cms-v2\n";
+    public static string NormalizePlacement(string? placement) => placement is "left" or "right" or "below" ? placement : "above";
+
+    public static string Serialize(IEnumerable<CmsContentBlock> content)
+    {
+        var blocks = content.Where(block => block.HasImage || !string.IsNullOrWhiteSpace(block.Heading) || !string.IsNullOrWhiteSpace(block.Text))
+            .Select(Normalize).ToList();
+        // Keep ordinary text pages compatible with the existing format.
+        if (!blocks.Any(block => block.HasImage))
+            return string.Join("\n\n", blocks.Select(block => string.IsNullOrWhiteSpace(block.Heading)
+                ? block.Text : $"### {block.Heading}\n{block.Text}"));
+        return RichContentPrefix + JsonSerializer.Serialize(blocks);
+    }
+
+    private static CmsContentBlock Normalize(CmsContentBlock block) => block with
+    {
+        Heading = block.Heading?.Trim(), Text = block.Text?.Trim() ?? "",
+        ImagePlacement = NormalizePlacement(block.ImagePlacement), ImageWidth = Math.Clamp(block.ImageWidth, 10, 100)
+    };
     // Gemeinsames Speicherformat des Abschnitt-Editors: "### " für Überschriften,
     // ":::image" für ältere Bildblöcke; ältere Frage/Antwort-Texte bleiben lesbar.
     public static IReadOnlyList<CmsContentBlock> Parse(string? content)
     {
         if (string.IsNullOrWhiteSpace(content))
             return [];
+
+        var normalizedContent = content.Replace("\r\n", "\n");
+        if (normalizedContent.StartsWith(RichContentPrefix, StringComparison.Ordinal))
+        {
+            try
+            {
+                return (JsonSerializer.Deserialize<List<CmsContentBlock?>>(normalizedContent[RichContentPrefix.Length..]) ?? [])
+                    .Where(block => block is not null).Select(block => Normalize(block!)).ToList();
+            }
+            catch (JsonException) { return [new CmsContentBlock(null, content)]; }
+        }
 
         var lines = content.Replace("\r\n", "\n").Split('\n');
 

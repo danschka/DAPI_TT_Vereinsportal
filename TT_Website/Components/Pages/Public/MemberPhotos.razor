@@ -5,6 +5,7 @@
 @inject GalleryService GalleryService
 
 <header class="plain-page-header"><p class="eyebrow">Mitgliederbereich</p><h1>Fotogalerie</h1><p>Alle öffentlichen und internen Bildgruppen des Vereins.</p></header>
+<MemberNavigation />
 @if (groups.Count == 0)
 {
     <p class="preview-empty">Noch keine Bildgruppen vorhanden.</p>

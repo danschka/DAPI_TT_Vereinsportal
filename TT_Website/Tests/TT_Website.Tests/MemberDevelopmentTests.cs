@@ -28,6 +28,8 @@ public sealed class MemberDevelopmentTests
         Assert.Contains("160 Mitglieder", component.FindAll(".member-chart-tooltip")[1].TextContent);
         Assert.Equal("01.01.2024: 160 Mitglieder", component.FindAll("button.member-chart-point")[1].GetAttribute("aria-label"));
         Assert.Empty(component.FindAll("svg .member-chart-tooltip"));
+        Assert.Empty(component.FindAll("svg text"));
+        Assert.Equal(new[] { "2020", "2024" }, component.FindAll(".member-chart-date").Select(label => label.TextContent.Trim()));
     }
 
     [Fact]

@@ -99,6 +99,7 @@ internal static class BrowserChecks
                 var tooltipsValid = tooltips.EnumerateArray().All(item => item.GetProperty("opacity").GetString() == "1" && item.GetProperty("font").GetDouble() >= 13 && item.GetProperty("left").GetDouble() >= 0 && item.GetProperty("right").GetDouble() <= width);
                 if (!tooltipsValid) Console.WriteLine("Tooltip measurements: " + tooltips);
                 assert(tooltipsValid, $"Browser {width}px: all chart tooltips readable and within viewport");
+                assert((await Evaluate("[...document.querySelectorAll('.member-chart-date')].every(e=>{const s=getComputedStyle(e);const m=new DOMMatrix(s.transform);return parseFloat(s.fontSize)>=10 && m.a===1 && m.d===1;})")).GetBoolean(), $"Browser {width}px: chart dates use readable unscaled text");
                 if (width < 1000)
                 {
                     assert((await Evaluate("(()=>{const b=document.querySelector('.site-nav-button');b.click();return b.getAttribute('aria-expanded')==='true' && getComputedStyle(document.querySelector('.club-nav')).display!=='none';})()")).GetBoolean(), $"Browser {width}px: mobile menu opens");
@@ -108,6 +109,11 @@ internal static class BrowserChecks
                 await Visit("/teams/" + teamId, "document.querySelector('.data-table-card table') !== null");
                 assert((await Evaluate("[...document.querySelectorAll('.data-table-card table')].every(t=>getComputedStyle(t).display==='table' && getComputedStyle(t.querySelector('thead')).display==='table-header-group' && [...t.querySelectorAll('td')].every(c=>getComputedStyle(c).display==='table-cell'))")).GetBoolean(), $"Browser {width}px: team tables retain rows and columns");
                 assert((await Evaluate("document.documentElement.scrollWidth <= innerWidth + 1")).GetBoolean(), $"Browser {width}px: team tables do not overflow page");
+                await Visit("/seite/bildlayout-test", "document.querySelectorAll('.cms-flow__image img').length===4 && [...document.querySelectorAll('.cms-flow__image img')].every(i=>i.complete && i.naturalWidth>0)");
+                assert((await Evaluate("document.documentElement.scrollWidth <= innerWidth+1 && document.querySelectorAll('.cms-flow p').length===4 && [...document.querySelectorAll('.cms-flow p')].every(p=>p.textContent.includes('Dieser Text bleibt unverändert lesbar.') && p.textContent.includes('Auch weitere Absätze bleiben erhalten.'))")).GetBoolean(), $"Browser {width}px: CMS images preserve text and fit viewport");
+                assert((await Evaluate(width <= 640
+                    ? "[...document.querySelectorAll('.cms-flow__image')].every(i=>getComputedStyle(i).cssFloat==='none')"
+                    : "getComputedStyle(document.querySelector('.cms-flow--left .cms-flow__image')).cssFloat==='left' && getComputedStyle(document.querySelector('.cms-flow--right .cms-flow__image')).cssFloat==='right'" )).GetBoolean(), $"Browser {width}px: CMS images follow responsive placement");
             }
             await Visit("/news", "document.querySelectorAll('.news-column:first-child .mytt-news-card').length > 0");
             assert((await Evaluate("document.querySelectorAll('.news-column:first-child .mytt-news-card').length===5 && document.querySelectorAll('.news-column--external .mytt-news-card').length<=5")).GetBoolean(), "Browser: news columns limited to five articles");
