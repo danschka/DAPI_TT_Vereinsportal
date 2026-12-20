@@ -14,6 +14,14 @@ public class CalendarEvent
 
     public DateTime EventDate { get; set; }
 
+    [MaxLength(80)]
+    public string? CalendarName { get; set; }
+    public string? ImportId { get; set; }
+    public bool IsAllDay { get; set; }
+
+    public string DisplayTitle => CalendarName is null ? Title : $"{CalendarName} · {Title}";
+    public string DisplayTime => IsAllDay ? "Ganztägig" : EventDate.ToString("HH:mm") + " Uhr";
+
     [MaxLength(500)]
     public string? ImagePath { get; set; }
 

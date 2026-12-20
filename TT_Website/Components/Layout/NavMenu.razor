@@ -39,7 +39,7 @@
                     }
                 </div>
             </details>
-            <a class="club-join" href="/mitglied-werden">Mitglied werden</a>
+            @if (showJoin) { <a class="club-join" href="/mitglied-werden">Mitglied werden</a> }
             <a class="club-login" href="/mitglieder/login">Mitglied Login</a>
             <AuthorizeView>
                 <Authorized>
@@ -69,11 +69,11 @@
                 <div class="club-nav__item">
                     @if (item.External)
                     {
-                        <a class="club-nav__link" href="@item.Url" target="_blank" rel="noopener noreferrer" onclick="closeClubNavigation()">@item.Title</a>
+                        <a class="club-nav__link" href="@item.Url" title="@item.Title" target="_blank" rel="noopener noreferrer" onclick="closeClubNavigation()"><span>@item.Title</span></a>
                     }
                     else
                     {
-                        <NavLink class="club-nav__link" href="@item.Url" Match="NavLinkMatch.Prefix" onclick="closeClubNavigation()">@item.Title</NavLink>
+                        <NavLink class="club-nav__link" href="@item.Url" title="@item.Title" Match="NavLinkMatch.Prefix" onclick="closeClubNavigation()"><span>@item.Title</span></NavLink>
                     }
 
                     @if (item.Children.Count > 0)
@@ -88,7 +88,7 @@
                 </div>
             }
             <div class="club-nav__mobile-actions">
-                <a href="/mitglied-werden" onclick="closeClubNavigation()">Mitglied werden</a>
+                @if (showJoin) { <a href="/mitglied-werden" onclick="closeClubNavigation()">Mitglied werden</a> }
                 <a href="/mitglieder/login" onclick="closeClubNavigation()">Mitglied Login</a>
                 <AuthorizeView>
                     <Authorized>
@@ -143,64 +143,31 @@
     protected override async Task OnInitializedAsync()
     {
         var pages = await ContentPageService.GetNavigationAsync();
-        var bySlug = pages.ToDictionary(x => x.Slug, StringComparer.OrdinalIgnoreCase);
+        var bySlug = pages.ToDictionary(x => x.Slug);
+        showJoin = bySlug.TryGetValue("mitgliedschaft", out var membership)
+            && membership.Children.Any(x => x.Slug == "aufnahmeerklaerung");
+        var ordered = PageRoutes.MenuOrder.Where(bySlug.ContainsKey).Select(slug => bySlug[slug]);
+        var extra = pages.Where(x => PageRoutes.IsMenuParent(x) && !PageRoutes.MenuOrder.Contains(x.Slug));
 
-        navigation =
-        [
-            new("News", "/news"),
-            FromPage(bySlug, "ueber-uns", "Über uns", "/seite/ueber-uns", [
-                new("Mitgliedschaft", "/seite/mitgliedschaft"),
-                new("Mitglied werden", "/mitglied-werden"),
-                new("Kontakt", "/kontakt")
-            ]),
-            new("Training", "/training"),
-            FromPage(bySlug, "jugendarbeit", "Jugendarbeit", "/seite/jugendarbeit"),
-            new("Mannschaften", "/mannschaften"),
-            FromPage(bySlug, "aktionen", "Aktionen", "/seite/aktionen"),
-            FromPage(bySlug, "auszeichnungen", "Auszeichnungen", "/seite/auszeichnungen"),
-            new("Tischtennis TV", "/seite/tischtennis-tv"),
-            FromPage(bySlug, "webshop", "Webshop", "https://de.butterfly.tt/", external: true),
-            new("Archiv", "/archiv")
-        ];
-    }
-
-    private static NavigationItem FromPage(
-        IReadOnlyDictionary<string, ContentPage> pages,
-        string slug,
-        string title,
-        string fallbackUrl,
-        List<NavigationItem>? additionalChildren = null,
-        bool external = false)
-    {
-        if (!pages.TryGetValue(slug, out var page))
-            return new(title, fallbackUrl, external, additionalChildren ?? []);
-
-        var children = page.Children
-            .OrderBy(x => x.SortOrder)
-            .Select(x => new NavigationItem(x.Title, GetPageUrl(x), !string.IsNullOrWhiteSpace(x.ExternalUrl)))
-            .ToList();
-        if (additionalChildren is not null)
-            children.AddRange(additionalChildren.Where(x => children.All(y => y.Url != x.Url)));
-
-        return new(page.Title, GetPageUrl(page), !string.IsNullOrWhiteSpace(page.ExternalUrl), children);
-    }
-
-    private static string GetPageUrl(ContentPage page) => SafeUrls.HttpOrNull(page.ExternalUrl) is { } externalUrl
-        ? externalUrl
-        : page.Slug switch
+        navigation = [];
+        foreach (var page in ordered.Concat(extra))
         {
-            "mannschaften-cms" or "mannschaftsuebersicht" => "/mannschaften",
-            "aufnahmeerklaerung" => "/mitglied-werden",
-            "stammdatenaenderung" => "/stammdatenaenderung",
-            "mitgliederentwicklung" => "/mitgliederentwicklung",
-            "vereinsrangliste" => "/vereinsrangliste",
-            "dokumente" => "/downloads",
-            "training" => "/training",
-            "news" => "/news",
-            "kontakt" => "/kontakt",
-            "archiv" or "galerie" => "/archiv",
-            _ => $"/seite/{page.Slug}"
-        };
+            if (page.Slug == "mannschaften-cms" && !page.Children.Any(x => x.Slug == "mannschaftsuebersicht")) continue;
+            var children = page.Children.Where(x => x.Slug != "mannschaftsuebersicht").Select(ToLink).ToList();
+            if (page.Slug == "ueber-uns")
+            {
+                if (membership is not null) children.Add(ToLink(membership));
+                if (showJoin) children.Add(new("Mitglied werden", "/mitglied-werden"));
+                if (bySlug.TryGetValue("kontakt", out var contact)) children.Add(ToLink(contact));
+            }
+            navigation.Add(ToLink(page) with { ChildItems = children });
+        }
+    }
+
+    private bool showJoin;
+
+    private static NavigationItem ToLink(ContentPage page) =>
+        new(page.Title, PageRoutes.Url(page), SafeUrls.HttpOrNull(page.ExternalUrl) is not null);
 
     private sealed record NavigationItem(string Title, string Url, bool External = false, List<NavigationItem>? ChildItems = null)
     {

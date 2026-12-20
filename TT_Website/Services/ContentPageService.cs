@@ -33,7 +33,8 @@ public class ContentPageService
     {
         return await _context.ContentPages
             .Include(x => x.Children.Where(child => child.IsActive && child.ShowInNavigation).OrderBy(child => child.SortOrder))
-            .Where(x => x.IsActive && x.ShowInNavigation && x.ParentId == null)
+            .Where(x => x.IsActive && x.ParentId == null &&
+                (x.ShowInNavigation || x.Slug == "news" || x.Slug == "training" || x.Slug == "kontakt"))
             .OrderBy(x => x.SortOrder)
             .ThenBy(x => x.Title)
             .AsNoTracking()
@@ -58,58 +59,69 @@ public class ContentPageService
             .ThenInclude(x => x!.Images.OrderBy(image => image.SortOrder))
             .ThenInclude(x => x.GalleryImage)
             .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Slug == slug && x.IsActive);
+            .FirstOrDefaultAsync(x => x.Slug == slug && x.IsActive && (x.Parent == null || x.Parent.IsActive));
 
         RemoveMissingPageGalleryImages(page);
         return page;
     }
 
-    public async Task SaveAsync(ContentPage page)
+    public static string CreateSlug(string title) =>
+        System.Text.RegularExpressions.Regex.Replace(NormalizeSlug(title), "[^a-z0-9]+", "-").Trim('-');
+
+    public async Task<ContentPage> CreateAsync(string title, int? parentId)
     {
-        page.Slug = NormalizeSlug(page.Slug);
+        var slug = CreateSlug(title);
+        if (slug.Length == 0 || title.Trim().Length > 120)
+            throw new InvalidOperationException("Bitte einen Titel mit Buchstaben oder Zahlen und höchstens 120 Zeichen eingeben.");
+        if (await _context.ContentPages.AnyAsync(x => x.Slug == slug))
+            throw new InvalidOperationException("Diese Seitenadresse ist bereits vergeben. Bitte einen anderen Titel wählen.");
+
+        if (parentId.HasValue)
+        {
+            var parent = await _context.ContentPages.AsNoTracking().SingleOrDefaultAsync(x => x.Id == parentId);
+            if (parent is null || !PageRoutes.IsMenuParent(parent))
+                throw new InvalidOperationException("Bitte eine gültige Hauptseite wählen.");
+        }
+
+        var page = new ContentPage
+        {
+            Title = title.Trim(), Slug = slug, ParentId = parentId, IsActive = false,
+            SortOrder = (await _context.ContentPages.Where(x => x.ParentId == parentId)
+                .MaxAsync(x => (int?)x.SortOrder) ?? 0) + 1
+        };
+        _context.ContentPages.Add(page);
+        try { await _context.SaveChangesAsync(); }
+        catch (DbUpdateException)
+        {
+            _context.Entry(page).State = EntityState.Detached;
+            throw new InvalidOperationException("Die Seite konnte nicht angelegt werden. Bitte Seitenadresse und Hauptseite prüfen.");
+        }
+        return page;
+    }
+
+    public async Task SetActiveAsync(int id, bool active)
+    {
+        var page = await _context.ContentPages.FindAsync(id);
+        if (page is null) throw new InvalidOperationException("Diese Seite wurde bereits gelöscht.");
+        if (page.Slug == "startseite") throw new InvalidOperationException("Die Startseite bleibt aktiv.");
+        page.IsActive = active;
+        if (active && page.ParentId.HasValue) page.ShowInNavigation = true;
         page.UpdatedAt = DateTime.Now;
-
-        if (page.Id == 0)
-        {
-            page.Title = page.Title.Trim();
-            page.Summary = page.Summary?.Trim();
-            page.Content = page.Content.Trim();
-            page.ExternalUrl = page.ExternalUrl?.Trim();
-            _context.ContentPages.Add(page);
-        }
-        else
-        {
-            var existing = await _context.ContentPages.FindAsync(page.Id);
-
-            if (existing is null)
-                return;
-
-            existing.Title = page.Title.Trim();
-            existing.Slug = page.Slug;
-            existing.Summary = page.Summary?.Trim();
-            existing.Content = page.Content.Trim();
-            existing.LayoutStyle = NormalizeLayoutStyle(page.LayoutStyle);
-            existing.ExternalUrl = page.ExternalUrl?.Trim();
-            existing.SortOrder = page.SortOrder;
-            existing.IsActive = page.IsActive;
-            existing.ShowInNavigation = page.ShowInNavigation;
-            existing.ShowMap = page.ShowMap;
-            existing.MapAddress = page.MapAddress?.Trim();
-            existing.MapEmbedUrl = page.MapEmbedUrl?.Trim();
-            existing.ParentId = page.ParentId;
-            existing.UpdatedAt = page.UpdatedAt;
-        }
-
         await _context.SaveChangesAsync();
     }
 
-    public async Task UpdateContentAsync(ContentPage page)
+    public async Task UpdateContentAsync(ContentPage page, bool publish = false)
     {
         var existing = await _context.ContentPages.FindAsync(page.Id);
 
         if (existing is null)
-            return;
+            throw new InvalidOperationException("Diese Seite wurde bereits gelöscht.");
 
+        if (publish)
+        {
+            existing.IsActive = true;
+            if (existing.ParentId.HasValue) existing.ShowInNavigation = true;
+        }
         existing.Title = page.Title.Trim();
         existing.Summary = page.Summary?.Trim();
         existing.Content = page.Content?.Trim() ?? "";
@@ -134,8 +146,10 @@ public class ContentPageService
             .Include(x => x.GalleryGroups)
             .FirstOrDefaultAsync(x => x.Id == id);
 
-        if (page is null || page.Children.Count > 0)
-            return;
+        if (page is null) return;
+        if (page.Slug == "startseite") throw new InvalidOperationException("Die Startseite wird benötigt.");
+        if (page.Children.Count > 0)
+            throw new InvalidOperationException("Bitte zuerst die Unterseiten löschen.");
 
         _context.ContentPageGalleryGroups.RemoveRange(page.GalleryGroups);
         _context.ContentPages.Remove(page);

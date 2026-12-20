@@ -9,11 +9,38 @@
 @inject GalleryService GalleryService
 @inject FileUploadService FileUploadService
 
-<h1>Seiteninhalte bearbeiten</h1>
+<h1>Seiten verwalten</h1>
+
+<section class="content-card">
+    <h2>Seite hinzufügen</h2>
+    <div class="form-row">
+        <div>
+            <label class="form-label" for="page-title">Seitentitel</label>
+            <input id="page-title" class="form-control" maxlength="120" @bind="newTitle" @bind:event="oninput" />
+            @if (!string.IsNullOrWhiteSpace(newTitle))
+            {
+                <small class="form-text">/seite/@ContentPageService.CreateSlug(newTitle)</small>
+            }
+        </div>
+        <div>
+            <label class="form-label" for="page-parent">Position im Menü</label>
+            <select id="page-parent" class="form-select" @bind="newParentId">
+                <option value="">Eigene Hauptseite</option>
+                @foreach (var parent in pages.Where(PageRoutes.IsMenuParent))
+                {
+                    <option value="@parent.Id">Unter @parent.Title@(!parent.IsActive ? " (inaktiv)" : "")</option>
+                }
+            </select>
+        </div>
+    </div>
+    <div class="button-row">
+        <button type="button" class="btn btn-primary" @onclick="CreatePage" disabled="@(busy || isUploadingImage)">Als Entwurf anlegen</button>
+    </div>
+</section>
 
 @if (!string.IsNullOrWhiteSpace(message))
 {
-    <div class="alert @messageClass">@message</div>
+    <div class="alert @messageClass" role="status">@message</div>
 }
 
 @if (CanEditImages)
@@ -30,7 +57,7 @@
         <h2>Text bearbeiten</h2>
 
         <label class="form-label">Seite</label>
-        <InputSelect class="form-select" @bind-Value="selectedEditPageId" @bind-Value:after="LoadSelectedPage" disabled="@isUploadingImage">
+        <InputSelect class="form-select" @bind-Value="selectedEditPageId" @bind-Value:after="LoadSelectedPage" disabled="@(busy || isUploadingImage)">
             <option value="0">Seite wählen</option>
             @foreach (var pageOption in pages)
             {
@@ -41,7 +68,7 @@
         @if (currentPage.Id > 0)
         {
             <div class="form-text mb-3">
-                @GetPublicRoute(currentPage)
+                @PageRoutes.Url(currentPage)
             </div>
 
             <label class="form-label">Seitentitel</label>
@@ -164,7 +191,18 @@
             }
 
             <div class="button-row">
-                <button class="btn btn-primary" type="button" @onclick="SavePage" disabled="@isUploadingImage">@(isUploadingImage ? "Bild wird hochgeladen …" : "Speichern")</button>
+                <button class="btn btn-primary" type="button" @onclick="SavePage" disabled="@(busy || isUploadingImage)">@(isUploadingImage ? "Bild wird hochgeladen …" : "Speichern")</button>
+                @if (currentPage.Slug != "startseite")
+                {
+                    @if (currentPage.IsActive)
+                    {
+                        <button class="btn btn-outline-secondary" type="button" @onclick="() => TogglePage(currentPage)" disabled="@(busy || isUploadingImage)">Inaktiv schalten</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-outline-primary" type="button" @onclick="() => SavePage(true)" disabled="@(busy || isUploadingImage)">Speichern und aktiv schalten</button>
+                    }
+                }
             </div>
         }
     </div>
@@ -197,10 +235,12 @@
 <section class="content-card">
     <h2>Seiten und Bildgruppen</h2>
 
+    <div class="table-responsive">
     <table class="table table-striped align-middle">
         <thead>
             <tr>
                 <th>Seite</th>
+                <th>Status</th>
                 <th>Galerien</th>
                 <th></th>
             </tr>
@@ -211,6 +251,10 @@
                 <tr>
                     <td>@GetPageLabel(contentPageItem)</td>
                     <td>
+                        <span class="badge @(contentPageItem.IsActive ? "bg-success" : "bg-secondary")">@(contentPageItem.IsActive ? "Aktiv" : "Inaktiv")</span>
+                        @if (contentPageItem.Parent is { IsActive: false }) { <small>Hauptseite inaktiv</small> }
+                    </td>
+                    <td>
                         @foreach (var assignment in contentPageItem.GalleryGroups)
                         {
                             <span class="badge bg-secondary me-1">@assignment.GalleryGroup?.Name</span>
@@ -218,12 +262,34 @@
                         }
                     </td>
                     <td class="text-end">
-                        <button class="btn btn-outline-primary btn-sm" type="button" disabled="@isUploadingImage" @onclick="() => EditPage(contentPageItem)">Bearbeiten</button>
+                        @if (deleteId == contentPageItem.Id)
+                        {
+                            <p>„@contentPageItem.Title“ mit allen Abschnitten endgültig löschen?</p>
+                            <button class="btn btn-danger btn-sm" type="button" disabled="@(busy || isUploadingImage)" @onclick="() => DeletePage(contentPageItem)">Endgültig löschen</button>
+                            <button class="btn btn-outline-secondary btn-sm" type="button" @onclick="() => deleteId = null">Abbrechen</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-outline-primary btn-sm" type="button" disabled="@(busy || isUploadingImage)" @onclick="() => EditPage(contentPageItem)">Bearbeiten</button>
+                            @if (contentPageItem.Slug != "startseite")
+                            {
+                                <button class="btn btn-outline-secondary btn-sm" type="button" disabled="@(busy || isUploadingImage)" @onclick="() => TogglePage(contentPageItem)">@(contentPageItem.IsActive ? "Inaktiv schalten" : "Aktiv schalten")</button>
+                                @if (pages.Any(p => p.ParentId == contentPageItem.Id))
+                                {
+                                    <small>Zum Löschen zuerst Unterseiten entfernen.</small>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-outline-danger btn-sm" type="button" disabled="@(busy || isUploadingImage)" @onclick="() => deleteId = contentPageItem.Id">Löschen</button>
+                                }
+                            }
+                        }
                     </td>
                 </tr>
             }
         </tbody>
     </table>
+    </div>
 </section>
 
 @code {
@@ -237,7 +303,55 @@
     private int selectedPageId;
     private int selectedGroupId;
     private bool isUploadingImage;
-    private bool CanEditImages => currentPage.Id > 0 && GetPublicRoute(currentPage).StartsWith("/seite/", StringComparison.Ordinal);
+    private bool CanEditImages => currentPage.Id > 0 && PageRoutes.Url(currentPage).StartsWith("/seite/", StringComparison.Ordinal);
+    private string newTitle = "";
+    private int? newParentId;
+    private int? deleteId;
+    private bool busy;
+
+    private async Task ChangePage(Func<Task> action)
+    {
+        if (busy || isUploadingImage) return;
+        busy = true;
+        deleteId = null;
+        try
+        {
+            await action();
+            await LoadData();
+        }
+        catch (InvalidOperationException ex) { SetMessage(ex.Message, "alert-warning"); }
+        finally { busy = false; }
+    }
+
+    private Task CreatePage() => ChangePage(async () =>
+    {
+        var page = await ContentPageService.CreateAsync(newTitle, newParentId);
+        newTitle = "";
+        newParentId = null;
+        EditPage(page);
+        SetMessage("Entwurf angelegt. Inhalte speichern und anschließend aktiv schalten.", "alert-success");
+    });
+
+    private Task TogglePage(ContentPage page) => ChangePage(async () =>
+    {
+        var active = !page.IsActive;
+        await ContentPageService.SetActiveAsync(page.Id, active);
+        if (currentPage.Id == page.Id) currentPage.IsActive = active;
+        SetMessage(active ? "Seite aktiviert." : "Seite deaktiviert.", "alert-success");
+    });
+
+    private Task DeletePage(ContentPage page) => ChangePage(async () =>
+    {
+        await ContentPageService.DeleteAsync(page.Id);
+        if (selectedEditPageId == page.Id)
+        {
+            selectedEditPageId = 0;
+            LoadSelectedPage();
+        }
+        if (selectedPageId == page.Id) selectedPageId = 0;
+        if (newParentId == page.Id) newParentId = null;
+        SetMessage("Seite gelöscht.", "alert-success");
+    });
 
     protected override async Task OnInitializedAsync()
     {
@@ -263,19 +377,21 @@
         }
     }
 
-    private async Task SavePage()
+    private Task SavePage() => SavePage(false);
+
+    private Task SavePage(bool publish) => ChangePage(async () =>
     {
-        if (currentPage.Id == 0)
+        if (string.IsNullOrWhiteSpace(currentPage.Title))
         {
-            SetMessage("Bitte zuerst eine Seite auswählen.", "alert-warning");
+            SetMessage("Bitte einen Seitentitel eingeben.", "alert-warning");
             return;
         }
 
         currentPage.Content = SerializeContentBlocks();
-        await ContentPageService.UpdateContentAsync(currentPage);
-        SetMessage("Seiteninhalt wurde gespeichert.", "alert-success");
-        await LoadData();
-    }
+        await ContentPageService.UpdateContentAsync(currentPage, publish);
+        if (publish) currentPage.IsActive = true;
+        SetMessage(publish ? "Seite gespeichert und aktiviert." : "Seiteninhalt wurde gespeichert.", "alert-success");
+    });
 
     private void EditPage(ContentPage page)
     {
@@ -283,6 +399,7 @@
         currentPage = new ContentPage
         {
             Id = page.Id,
+            IsActive = page.IsActive,
             Title = page.Title,
             Slug = page.Slug,
             Summary = page.Summary,
@@ -394,29 +511,6 @@
     private static string GetPageLabel(ContentPage page)
     {
         return page.Parent is null ? page.Title : $"{page.Parent.Title} / {page.Title}";
-    }
-
-    private static string GetPublicRoute(ContentPage page)
-    {
-        return page.Slug switch
-        {
-            "startseite" => "/",
-            "dokumente" => "/downloads",
-            "aufnahmeerklaerung" => "/mitglied-werden",
-            "mannschaftsuebersicht" => "/mannschaften",
-            "mannschaften-cms" => "/mannschaften",
-            "training" => "/training",
-            "news" => "/news",
-            "kontakt" => "/kontakt",
-            "sponsoren" => "/sponsors",
-            "galerie" => "/gallery",
-            "archiv" => "/archiv",
-            "links" => "/links",
-            "webshop" => SafeUrls.HttpOrNull(page.ExternalUrl) ?? "https://de.butterfly.tt/",
-            "impressum" => "/impressum",
-            "datenschutz" => "/datenschutz",
-            _ => $"/seite/{page.Slug}"
-        };
     }
 
     private sealed class EditableContentBlock

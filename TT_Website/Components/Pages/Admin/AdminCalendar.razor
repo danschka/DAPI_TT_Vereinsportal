@@ -23,6 +23,24 @@
 }
 
 <section class="content-card form-card">
+    <h2>Kalender importieren</h2>
+    <fieldset disabled="@importing">
+        <div class="form-row">
+            <div>
+                <label class="form-label" for="calendar-file">ICS-Datei (bis 2 MB)</label>
+                <InputFile id="calendar-file" class="form-control" @key="fileVersion" OnChange="e => calendarFile = e.File" accept=".ics,text/calendar" />
+            </div>
+            <div>
+                <label class="form-label" for="calendar-name">Kalendername</label>
+                <input id="calendar-name" class="form-control" @bind="calendarName" maxlength="80" placeholder="z. B. Damen 1" />
+            </div>
+        </div>
+        <p class="form-text">Der Name steht vor jedem Termin. Beim erneuten Import unter demselben Namen werden Termine mit gleicher ID aktualisiert. Serien werden bis zwei Jahre im Voraus übernommen.</p>
+        <button class="btn btn-primary" type="button" @onclick="ImportAsync">@(importing ? "Import läuft …" : "Termine importieren")</button>
+    </fieldset>
+</section>
+
+<section class="content-card form-card">
     <h2>@(editingId.HasValue ? "Veranstaltung bearbeiten" : "Veranstaltung hinzufügen")</h2>
     <div class="form-row">
         <div>
@@ -31,7 +49,8 @@
         </div>
         <div>
             <label class="form-label">Datum und Uhrzeit</label>
-            <InputDate class="form-control" @bind-Value="eventDate" Type="InputDateType.DateTimeLocal" />
+            <InputDate @key="allDay" class="form-control" @bind-Value="eventDate" Type="@(allDay ? InputDateType.Date : InputDateType.DateTimeLocal)" />
+            <label><input type="checkbox" @bind="allDay" /> Ganztägig</label>
         </div>
     </div>
 
@@ -71,8 +90,8 @@
                         <img src="@item.ImagePath" alt="@item.Title" />
                     }
                     <div>
-                        <time datetime="@item.EventDate.ToString("s")">@item.EventDate.ToString("dd.MM.yyyy · HH:mm") Uhr</time>
-                        <h3>@item.Title</h3>
+                        <time datetime="@item.EventDate.ToString("s")">@item.EventDate.ToString("dd.MM.yyyy") · @item.DisplayTime</time>
+                        <h3>@item.DisplayTitle</h3>
                         <p>@item.Description</p>
                         <div class="button-row">
                             <button class="btn btn-outline-primary" type="button" @onclick="() => Edit(item)">Bearbeiten</button>
@@ -90,7 +109,13 @@
     private int? editingId;
     private string title = "";
     private string description = "";
-    private DateTime eventDate = DateTime.Today.AddDays(1).AddHours(18);
+    private DateTime eventDate = CalendarImport.Now.Date.AddDays(1).AddHours(18);
+    private bool allDay;
+    private bool editingImport;
+    private string calendarName = "";
+    private IBrowserFile? calendarFile;
+    private bool importing;
+    private int fileVersion;
     private IBrowserFile? selectedFile;
     private string? existingImagePath;
     private string message = "";
@@ -98,14 +123,42 @@
 
     protected override async Task OnInitializedAsync() => events = await CalendarEventService.GetAllAsync();
 
+    private async Task ImportAsync()
+    {
+        if (importing) return;
+        if (calendarFile is null || !calendarFile.Name.EndsWith(".ics", StringComparison.OrdinalIgnoreCase)
+            || calendarFile.Size is 0 or > CalendarImport.MaxFileSize || string.IsNullOrWhiteSpace(calendarName))
+        {
+            SetMessage("Bitte eine ICS-Datei bis 2 MB auswählen und einen Kalendernamen angeben.", "alert-warning");
+            return;
+        }
+
+        importing = true;
+        try
+        {
+            await using var stream = calendarFile.OpenReadStream(CalendarImport.MaxFileSize);
+            using var reader = new StreamReader(stream);
+            var count = await CalendarEventService.ImportAsync(calendarName, await reader.ReadToEndAsync());
+            events = await CalendarEventService.GetAllAsync();
+            if (editingImport) Reset();
+            SetMessage($"{calendarName.Trim()} – {count} Termine übernommen.", "alert-success");
+            calendarFile = null;
+            fileVersion++;
+        }
+        catch (InvalidDataException ex) { SetMessage(ex.Message, "alert-warning"); }
+        catch (IOException) { SetMessage("Die Datei konnte nicht gelesen werden.", "alert-danger"); }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException) { SetMessage("Termine konnten nicht gespeichert werden. Bitte die Seite neu laden.", "alert-danger"); }
+        finally { importing = false; }
+    }
+
     private async Task SaveAsync()
     {
-        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(description))
+        if (string.IsNullOrWhiteSpace(title) || (!editingImport && string.IsNullOrWhiteSpace(description)))
         {
             SetMessage("Bitte Überschrift und Beschreibung ausfüllen.", "alert-warning");
             return;
         }
-        if (selectedFile is null && string.IsNullOrWhiteSpace(existingImagePath))
+        if (!editingImport && selectedFile is null && string.IsNullOrWhiteSpace(existingImagePath))
         {
             SetMessage("Bitte ein Bild auswählen.", "alert-warning");
             return;
@@ -124,7 +177,8 @@
                 Id = editingId ?? 0,
                 Title = title.Trim(),
                 Description = description.Trim(),
-                EventDate = eventDate,
+                EventDate = allDay ? eventDate.Date : eventDate,
+                IsAllDay = allDay,
                 ImagePath = imagePath
             };
             if (editingId.HasValue)
@@ -150,6 +204,8 @@
     private void Edit(CalendarEvent item)
     {
         editingId = item.Id;
+        editingImport = item.ImportId != null;
+        allDay = item.IsAllDay;
         title = item.Title;
         description = item.Description;
         eventDate = item.EventDate;
@@ -171,7 +227,9 @@
         editingId = null;
         title = "";
         description = "";
-        eventDate = DateTime.Today.AddDays(1).AddHours(18);
+        editingImport = false;
+        allDay = false;
+        eventDate = CalendarImport.Now.Date.AddDays(1).AddHours(18);
         selectedFile = null;
         existingImagePath = null;
     }

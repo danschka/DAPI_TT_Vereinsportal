@@ -24,6 +24,9 @@ public class SiteSeedService
 
     private async Task SeedPagesAsync()
     {
+        // Once initialized, the page list (including deletions) belongs to the editors.
+        if (await _context.ContentPages.AnyAsync()) return;
+
         var pages = new (string Title, string Slug, string? ParentSlug, int Sort, string? ExternalUrl)[]
         {
             ("Startseite", "startseite", null, 10, null),
@@ -69,30 +72,10 @@ public class SiteSeedService
             ("Datenschutzerklärung", "datenschutz", null, 170, null)
         };
 
-        var removedChristmasMarketPages = await _context.ContentPages
-            .Where(x => x.Slug == "weihnachtsmarkt")
-            .ToListAsync();
-        _context.ContentPages.RemoveRange(removedChristmasMarketPages);
-
-        var removedChristmasMarketAssignments = await _context.PageGalleryAssignments
-            .Where(x => x.PageKey == "weihnachtsmarkt")
-            .ToListAsync();
-        _context.PageGalleryAssignments.RemoveRange(removedChristmasMarketAssignments);
-
-        var validSlugs = pages.Select(x => x.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var outdatedPages = await _context.ContentPages
-            .Where(x => !validSlugs.Contains(x.Slug))
-            .ToListAsync();
-
-        foreach (var outdatedPage in outdatedPages)
-        {
-            outdatedPage.IsActive = false;
-            outdatedPage.ShowInNavigation = false;
-        }
-
+        await using var transaction = await _context.Database.BeginTransactionAsync();
         foreach (var seed in pages.Where(x => x.ParentSlug is null))
         {
-            await EnsurePageAsync(seed.Title, seed.Slug, null, seed.Sort, seed.ExternalUrl);
+            AddPage(seed.Title, seed.Slug, null, seed.Sort, seed.ExternalUrl);
         }
 
         await _context.SaveChangesAsync();
@@ -100,7 +83,7 @@ public class SiteSeedService
         foreach (var seed in pages.Where(x => x.ParentSlug is not null))
         {
             var parent = await _context.ContentPages.FirstAsync(x => x.Slug == seed.ParentSlug);
-            await EnsurePageAsync(seed.Title, seed.Slug, parent.Id, seed.Sort, seed.ExternalUrl);
+            AddPage(seed.Title, seed.Slug, parent.Id, seed.Sort, seed.ExternalUrl);
         }
 
         var hiddenNavigationSlugs = new[]
@@ -121,12 +104,10 @@ public class SiteSeedService
             .ToListAsync();
 
         foreach (var page in hiddenNavigationPages)
-        {
             page.ShowInNavigation = false;
-            page.IsActive = true;
-        }
 
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 
     private async Task SeedTeamsAsync()
@@ -242,58 +223,13 @@ public class SiteSeedService
         round.MyTischtennisScheduleUrl = scheduleUrl;
     }
 
-    private async Task EnsurePageAsync(
+    private void AddPage(
         string title,
         string slug,
         int? parentId,
         int sortOrder,
         string? externalUrl)
     {
-        var existing = await _context.ContentPages.FirstOrDefaultAsync(x => x.Slug == slug);
-
-        if (existing is not null)
-        {
-            var seedContent = GetSeedContent(slug);
-            var editableCardContent = GetEditableCardSeedContent(slug);
-
-            existing.Title = title;
-            existing.ParentId = parentId;
-            existing.SortOrder = sortOrder;
-            existing.ShowInNavigation = true;
-            existing.IsActive = true;
-            if (string.IsNullOrWhiteSpace(existing.ExternalUrl))
-                existing.ExternalUrl = externalUrl;
-
-            if (ShouldReplacePlaceholder(existing.Content) && seedContent is not null)
-                existing.Content = seedContent.Value.Content;
-
-            if (editableCardContent is not null
-                && (!ContainsStructuredCards(existing.Content) || ContainsMojibake(existing.Content)))
-            {
-                existing.Content = editableCardContent;
-            }
-
-            if (ShouldReplaceSummary(existing.Summary))
-                existing.Summary = seedContent?.Summary;
-
-            if (IsSpecialPublicPage(slug) && seedContent is not null)
-            {
-                if (ContainsMojibake(existing.Content))
-                    existing.Content = seedContent.Value.Content;
-
-                if (ContainsMojibake(existing.Summary))
-                    existing.Summary = seedContent.Value.Summary;
-            }
-
-            if (slug == "vereinslokal")
-            {
-                existing.ShowMap = true;
-                existing.MapAddress ??= "Niedermenach 3, 94327 Bogen";
-            }
-
-            return;
-        }
-
         var newSeedContent = GetSeedContent(slug);
         var newEditableCardContent = GetEditableCardSeedContent(slug);
 
@@ -311,44 +247,6 @@ public class SiteSeedService
             Content = newEditableCardContent ?? newSeedContent?.Content ?? "",
             Summary = newSeedContent?.Summary
         });
-    }
-
-    private static bool ShouldReplacePlaceholder(string? content)
-    {
-        return string.IsNullOrWhiteSpace(content) ||
-            content.StartsWith("Hier kann später der Inhalt", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool ShouldReplaceSummary(string? summary)
-    {
-        return string.IsNullOrWhiteSpace(summary) ||
-            summary.Contains("Adminbereich bearbeitet", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool ContainsMojibake(string? value)
-    {
-        return !string.IsNullOrWhiteSpace(value) &&
-            (value.Contains('Ã') || value.Contains('Â'));
-    }
-
-    private static bool ContainsStructuredCards(string? value)
-    {
-        return !string.IsNullOrWhiteSpace(value) &&
-            value.Contains("### ", StringComparison.Ordinal);
-    }
-
-    private static bool IsSpecialPublicPage(string slug)
-    {
-        return slug is
-            "training" or
-            "news" or
-            "kontakt" or
-            "sponsoren" or
-            "galerie" or
-            "links" or
-            "webshop" or
-            "impressum" or
-            "datenschutz";
     }
 
     private static string? GetEditableCardSeedContent(string slug)

@@ -111,6 +111,16 @@ namespace TT_Website
                             ? "/mitglieder/login" : context.RedirectUri);
                         return Task.CompletedTask;
                     };
+                })
+                .AddCookie(PreviewAccessMiddleware.Scheme, options =>
+                {
+                    options.Cookie.Name = "TT_Website.Preview";
+                    options.Cookie.HttpOnly = true;
+                    options.Cookie.SameSite = SameSiteMode.Strict;
+                    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+                        ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+                    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+                    options.SlidingExpiration = true;
                 });
 
             builder.Services.AddAuthorization();
@@ -168,10 +178,57 @@ namespace TT_Website
             });
 
             app.UseAuthentication();
+            app.UseMiddleware<PreviewAccessMiddleware>();
+            app.Use(async (context, next) =>
+            {
+                if (context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Components.Endpoints.ComponentTypeMetadata>() is not null)
+                {
+                    var db = context.RequestServices.GetRequiredService<AppDbContext>();
+                    var active = await db.ContentPages
+                        .Where(p => p.IsActive && (p.Parent == null || p.Parent.IsActive))
+                        .Select(p => p.Slug).ToHashSetAsync(context.RequestAborted);
+                    context.Items[typeof(PageRoutes)] = active;
+                    var slug = PageRoutes.SlugForPath(context.Request.Path.Value ?? "");
+                    if (slug is not null && !active.Contains(slug))
+                    {
+                        context.Response.StatusCode = StatusCodes.Status404NotFound;
+                        return;
+                    }
+                }
+                await next();
+            });
             app.UseAuthorization();
             app.UseRateLimiter();
 
             app.UseAntiforgery();
+
+            app.MapGet("/preview-login", (HttpContext context, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery) =>
+            {
+                var token = antiforgery.GetAndStoreTokens(context);
+                string? encode(string? value) => System.Net.WebUtility.HtmlEncode(value);
+                var error = context.Request.Query.ContainsKey("error") ? "<p role=\"alert\">Das Passwort ist nicht korrekt.</p>" : "";
+                return Results.Content($$"""
+                    <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Geschützter Zugang</title>
+                    <style>body{font:18px system-ui;background:#f3f5f7;color:#172536;margin:0;display:grid;min-height:100vh;place-items:center}main{background:white;padding:2rem;border-radius:1rem;max-width:24rem;margin:1rem}input,button{box-sizing:border-box;width:100%;padding:.8rem;margin-top:.6rem;font:inherit}button{background:#173e65;color:white;border:0;border-radius:.3rem}</style></head>
+                    <body><main><h1>Geschützter Zugang</h1><p>Diese Website wird gerade vorbereitet. Bitte gib das Zugangspasswort ein.</p>{{error}}
+                    <form method="post" action="{{encode(context.Request.PathBase + "/preview-login")}}">
+                    <input type="hidden" name="{{encode(token.FormFieldName)}}" value="{{encode(token.RequestToken)}}">
+                    <label for="password">Passwort</label><input id="password" type="password" name="password" autocomplete="current-password" maxlength="1024" required autofocus>
+                    <button type="submit">Website öffnen</button></form></main></body></html>
+                    """, "text/html; charset=utf-8");
+            });
+
+            app.MapPost("/preview-login", async (HttpContext context, IConfiguration configuration) =>
+            {
+                var form = await context.Request.ReadFormAsync();
+                if (!PasswordsMatch(form["password"].ToString(), configuration["PreviewAccess:PasswordHash"]))
+                    return Results.Redirect(context.Request.PathBase + "/preview-login?error=1");
+
+                var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, "Preview")], PreviewAccessMiddleware.Scheme);
+                await context.SignInAsync(PreviewAccessMiddleware.Scheme, new ClaimsPrincipal(identity),
+                    new AuthenticationProperties { IsPersistent = false, AllowRefresh = true });
+                return Results.Redirect(context.Request.PathBase + "/");
+            }).AddEndpointFilter<ValidateAntiforgeryFilter>().RequireRateLimiting("admin-login");
 
             app.Use(async (context, next) =>
             {

@@ -23,6 +23,10 @@ namespace TT_Website.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("CalendarName")
+                        .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -38,12 +42,21 @@ namespace TT_Website.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ImportId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsAllDay")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(160)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CalendarName", "ImportId")
+                        .IsUnique();
 
                     b.ToTable("CalendarEvents");
                 });
@@ -529,7 +542,7 @@ namespace TT_Website.Migrations
             modelBuilder.Entity("TT_Website.Models.PageGalleryAssignment", b =>
                 {
                     b.HasOne("TT_Website.Models.GalleryGroup", "GalleryGroup")
-                        .WithMany("PageAssignments")
+                        .WithMany()
                         .HasForeignKey("GalleryGroupId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -560,8 +573,6 @@ namespace TT_Website.Migrations
                     b.Navigation("ContentPageAssignments");
 
                     b.Navigation("Images");
-
-                    b.Navigation("PageAssignments");
                 });
 
             modelBuilder.Entity("TT_Website.Models.Team", b =>

@@ -28,7 +28,7 @@ public class CalendarEventService(AppDbContext context, IWebHostEnvironment envi
     public async Task<CalendarEvent?> GetNextAsync(DateTime from)
     {
         var result = await context.CalendarEvents.AsNoTracking()
-            .Where(x => x.EventDate >= from)
+            .Where(x => x.EventDate >= from || (x.IsAllDay && x.EventDate == from.Date))
             .OrderBy(x => x.EventDate).ThenBy(x => x.Title).FirstOrDefaultAsync();
         if (result is not null) ClearMissingImages([result]);
         return result;
@@ -40,6 +40,29 @@ public class CalendarEventService(AppDbContext context, IWebHostEnvironment envi
         await context.SaveChangesAsync();
     }
 
+    public async Task<int> ImportAsync(string name, string text)
+    {
+        var items = CalendarImport.Parse(name, text);
+        var calendarName = items[0].CalendarName;
+        var existing = await context.CalendarEvents
+            .Where(x => x.CalendarName == calendarName && x.ImportId != null)
+            .ToDictionaryAsync(x => x.ImportId!);
+        foreach (var item in items)
+        {
+            if (existing.TryGetValue(item.ImportId!, out var previous))
+            {
+                previous.Title = item.Title;
+                previous.Description = item.Description;
+                previous.EventDate = item.EventDate;
+                previous.IsAllDay = item.IsAllDay;
+            }
+            else context.CalendarEvents.Add(item);
+        }
+
+        await context.SaveChangesAsync();
+        return items.Count;
+    }
+
     public async Task UpdateAsync(CalendarEvent item)
     {
         var existing = await context.CalendarEvents.FindAsync(item.Id);
@@ -47,6 +70,7 @@ public class CalendarEventService(AppDbContext context, IWebHostEnvironment envi
         existing.Title = item.Title;
         existing.Description = item.Description;
         existing.EventDate = item.EventDate;
+        existing.IsAllDay = item.IsAllDay;
         existing.ImagePath = item.ImagePath;
         await context.SaveChangesAsync();
     }

@@ -1,11 +1,14 @@
 @inherits LayoutComponentBase
+@using TT_Website.Services
 
 <div class="site-shell">
     <NavMenu />
 
     <main>
         <article class="content">
-            @Body
+            <CascadingValue Value="ActivePages" IsFixed="true">
+                @Body
+            </CascadingValue>
         </article>
     </main>
 
@@ -16,16 +19,27 @@
                 <div><strong>TSV 1883 Bogen</strong><span>Tischtennis</span></div>
             </div>
             <nav aria-label="Footer-Navigation">
-                <a href="/news">News</a><a href="/training">Training</a>
-                <a href="/mannschaften">Mannschaften</a><a href="/kontakt">Kontakt</a>
+                @if (ActivePages.Contains("news")) { <a href="/news">News</a> }
+                @if (ActivePages.Contains("training")) { <a href="/training">Training</a> }
+                @if (ActivePages.Contains("mannschaftsuebersicht")) { <a href="/mannschaften">Mannschaften</a> }
+                @if (ActivePages.Contains("kontakt")) { <a href="/kontakt">Kontakt</a> }
             </nav>
         </div>
         <div class="club-footer__legal">
             <span>© @DateTime.Now.Year TSV 1883 Bogen e.V.</span>
-            <div><a href="/impressum">Impressum</a><a href="/datenschutz">Datenschutz</a><a href="#top">Nach oben ↑</a></div>
+            <div>
+                @if (ActivePages.Contains("impressum")) { <a href="/impressum">Impressum</a> }
+                @if (ActivePages.Contains("datenschutz")) { <a href="/datenschutz">Datenschutz</a> }
+                <a href="#top">Nach oben ↑</a>
+            </div>
         </div>
     </footer>
 </div>
+
+@code {
+    [CascadingParameter] private HttpContext? RequestContext { get; set; }
+    private HashSet<string> ActivePages => RequestContext?.Items[typeof(PageRoutes)] as HashSet<string> ?? [];
+}
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.

@@ -51,7 +51,7 @@
                 <p class="preview-kicker">Aktuell</p>
                 <h2>Neuigkeiten aus dem Verein</h2>
             </div>
-            <a href="/news">Alle News</a>
+            @if (ActivePages.Contains("news")) { <a href="/news">Alle News</a> }
         </div>
 
         @if (latestNews.Count == 0)
@@ -94,7 +94,7 @@
                 Jugend und Erwachsene trainieren dienstags und freitags. So finden neue Spielerinnen
                 und Spieler schnell den passenden Einstieg.
             </p>
-            <a class="btn btn-primary" href="/training">Zum Training</a>
+            @if (ActivePages.Contains("training")) { <a class="btn btn-primary" href="/training">Zum Training</a> }
         </div>
 
         <div class="preview-training-list">
@@ -139,8 +139,8 @@
                         @foreach (var item in dayEvents)
                         {
                             <div class="home-calendar-entry" title="@item.Description">
-                                <time>@item.EventDate.ToString("HH:mm")</time>
-                                <strong>@item.Title</strong>
+                                <time>@(item.IsAllDay ? "Ganztägig" : item.EventDate.ToString("HH:mm"))</time>
+                                <strong>@item.DisplayTitle</strong>
                             </div>
                         }
                     }
@@ -164,9 +164,9 @@
                     <img class="home-next-event-image" src="@nextEvent.ImagePath" alt="@nextEvent.Title" />
                 }
                 <time class="home-next-event-date" datetime="@nextEvent.EventDate.ToString("s")">
-                    @nextEvent.EventDate.ToString("dddd, dd. MMMM yyyy · HH:mm", GermanCulture) Uhr
+                    @nextEvent.EventDate.ToString("dddd, dd. MMMM yyyy", GermanCulture) · @nextEvent.DisplayTime
                 </time>
-                <h3>@nextEvent.Title</h3>
+                <h3>@nextEvent.DisplayTitle</h3>
                 <p>@nextEvent.Description</p>
             }
         </article>
@@ -174,8 +174,8 @@
             <p class="preview-kicker">Spielbetrieb</p>
             <h2>Direkt zu den Ergebnissen</h2>
             <div class="home-link-list">
-                <a href="/mannschaften"><span>Mannschaften</span><strong>→</strong></a>
-                <a href="/vereinsrangliste"><span>Vereinsrangliste</span><strong>→</strong></a>
+                @if (ActivePages.Contains("mannschaftsuebersicht")) { <a href="/mannschaften"><span>Mannschaften</span><strong>→</strong></a> }
+                @if (ActivePages.Contains("vereinsrangliste")) { <a href="/vereinsrangliste"><span>Vereinsrangliste</span><strong>→</strong></a> }
                 <a href="https://www.mytischtennis.de/" target="_blank" rel="noopener"><span>myTischtennis</span><strong>↗</strong></a>
                 <a href="https://www.bttv.de/click-tt" target="_blank" rel="noopener"><span>Click-TT</span><strong>↗</strong></a>
             </div>
@@ -188,7 +188,7 @@
                 <p class="preview-kicker">Galerie</p>
                 <h2>Momente aus Halle und Vereinsleben</h2>
             </div>
-            <a href="/gallery">Zur Galerie</a>
+            @if (ActivePages.Contains("galerie")) { <a href="/gallery">Zur Galerie</a> }
         </div>
 
         @if (galleryGroups.Count == 0)
@@ -241,6 +241,7 @@
 </div>
 
 @code {
+    [CascadingParameter] private HashSet<string> ActivePages { get; set; } = [];
     private List<NewsPost> latestNews = new();
     private List<NewsPost> heroNews = new();
     private List<GalleryGroup> galleryGroups = new();
@@ -249,7 +250,8 @@
     private List<CalendarEvent> calendarEvents = [];
     private CalendarEvent? nextEvent;
     private static readonly System.Globalization.CultureInfo GermanCulture = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
-    private IEnumerable<DateTime> CalendarDays => Enumerable.Range(0, 7).Select(offset => DateTime.Today.AddDays(offset));
+    private readonly DateTime calendarNow = CalendarImport.Now;
+    private IEnumerable<DateTime> CalendarDays => Enumerable.Range(0, 7).Select(offset => calendarNow.Date.AddDays(offset));
     private IReadOnlyList<NewsPost> HomeNewsLoop
     {
         get
@@ -288,8 +290,8 @@
                 .ToList()
             : await GalleryService.GetPublicGroupsAsync(8);
         sponsors = await SponsorService.GetActiveAsync();
-        calendarEvents = await CalendarEventService.GetUpcomingAsync(DateTime.Today, DateTime.Today.AddDays(6));
-        nextEvent = await CalendarEventService.GetNextAsync(DateTime.Now);
+        calendarEvents = await CalendarEventService.GetUpcomingAsync(calendarNow, calendarNow.AddDays(6));
+        nextEvent = await CalendarEventService.GetNextAsync(calendarNow);
     }
 
     private static List<NewsPost> BuildHeroLoop(IReadOnlyList<NewsPost> posts)

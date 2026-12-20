@@ -27,6 +27,10 @@ public class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<CalendarEvent>()
+            .HasIndex(x => new { x.CalendarName, x.ImportId })
+            .IsUnique();
+
         modelBuilder.Entity<GalleryGroupImage>()
             .HasIndex(x => new { x.GalleryGroupId, x.GalleryImageId })
             .IsUnique();
