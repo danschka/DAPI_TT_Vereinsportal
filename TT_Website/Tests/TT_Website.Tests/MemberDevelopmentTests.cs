@@ -29,6 +29,9 @@ public sealed class MemberDevelopmentTests
         Assert.Equal("01.01.2024: 160 Mitglieder", component.FindAll("button.member-chart-point")[1].GetAttribute("aria-label"));
         Assert.Empty(component.FindAll("svg .member-chart-tooltip"));
         Assert.Empty(component.FindAll("svg text"));
+        Assert.Equal(["0", "50", "100", "150", "200"],
+            component.FindAll(".member-chart-value").Select(label => label.TextContent));
+        Assert.Equal("92", component.FindAll("circle.member-line-chart__point")[1].GetAttribute("cy"));
         Assert.Equal(new[] { "2020", "2024" }, component.FindAll(".member-chart-date").Select(label => label.TextContent.Trim()));
     }
 

@@ -1,5 +1,14 @@
-.member-chart-plot { position: relative; min-width: 0; }
+.member-chart-plot { position: relative; min-width: 0; margin-left: var(--label-width); }
 .member-chart-plot svg { display: block; }
+.member-line-chart__axis, .member-line-chart__grid { vector-effect: non-scaling-stroke; }
+.member-chart-value {
+    position: absolute;
+    right: calc(100% - 40 / 1160 * 100% + .5rem);
+    transform: translateY(-50%);
+    color: #172033;
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(.7rem, 2.5vw, .85rem);
+}
 .member-chart-date {
     position: absolute;
     top: calc(83.333333% + 8px);

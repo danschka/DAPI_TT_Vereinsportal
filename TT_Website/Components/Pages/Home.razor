@@ -113,6 +113,10 @@
         </div>
     </section>
 
+    @if (homeTables.Count > 0)
+    {
+        <CmsContentBlocks Blocks="homeTables" />
+    }
     <section class="preview-section home-calendar-section">
         <div class="preview-section-header">
             <div>
@@ -174,10 +178,12 @@
             <p class="preview-kicker">Spielbetrieb</p>
             <h2>Direkt zu den Ergebnissen</h2>
             <div class="home-link-list">
-                @if (ActivePages.Contains("mannschaftsuebersicht")) { <a href="/mannschaften"><span>Mannschaften</span><strong>→</strong></a> }
-                @if (ActivePages.Contains("vereinsrangliste")) { <a href="/vereinsrangliste"><span>Vereinsrangliste</span><strong>→</strong></a> }
-                <a href="https://www.mytischtennis.de/" target="_blank" rel="noopener"><span>myTischtennis</span><strong>↗</strong></a>
-                <a href="https://www.bttv.de/click-tt" target="_blank" rel="noopener"><span>Click-TT</span><strong>↗</strong></a>
+                @foreach (var link in competitionLinks)
+                {
+                    <a href="@link.Url" target="@(link.External ? "_blank" : null)" rel="@(link.External ? "noopener noreferrer" : null)">
+                        <span>@link.Title</span><strong>@(link.External ? "↗" : "→")</strong>
+                    </a>
+                }
             </div>
         </article>
     </section>
@@ -247,6 +253,8 @@
     private List<GalleryGroup> galleryGroups = new();
     private List<Sponsor> sponsors = new();
     private ContentPage? homePage;
+    private List<CmsContentBlock> homeTables = [];
+    private List<CompetitionLink> competitionLinks = [];
     private List<CalendarEvent> calendarEvents = [];
     private CalendarEvent? nextEvent;
     private static readonly System.Globalization.CultureInfo GermanCulture = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
@@ -278,6 +286,9 @@
     {
         // Startseitentexte kommen aus dem CMS, News/Bilder/Termine aus den jeweiligen Diensten.
         homePage = await ContentPageService.GetBySlugAsync("startseite");
+        homeTables = CmsContentParser.Parse(homePage?.Content).Where(x => x.TableId.HasValue).ToList();
+        var competition = (await ContentPageService.GetNavigationAsync()).FirstOrDefault(x => x.Slug == "mannschaften-cms");
+        competitionLinks = CompetitionLinks.For(competition?.Children ?? []);
         latestNews = await NewsService.GetLatestAsync(9);
         heroNews = BuildHeroLoop(latestNews);
         // Zuweisungen haben Vorrang; ohne Zuweisung erscheinen die neuesten öffentlichen Gruppen.

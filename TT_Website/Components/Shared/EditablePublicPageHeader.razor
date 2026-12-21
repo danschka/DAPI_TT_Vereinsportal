@@ -11,21 +11,9 @@
     </header>
 }
 
-@if (ShowContent)
+@if (sections.Count > 0)
 {
-    var sections = CmsContentParser.Parse(page?.Content).Where(x => !x.IsImage);
-    @if (sections.Any())
-    {
-        <section class="cms-section-list">
-            @foreach (var section in sections)
-            {
-                <article class="content-card cms-text-card">
-                    @if (!string.IsNullOrWhiteSpace(section.Heading)) { <p class="cms-text-card__question">@section.Heading</p> }
-                    <p>@section.Text</p>
-                </article>
-            }
-        </section>
-    }
+    <CmsContentBlocks Blocks="sections" />
 }
 
 @code {
@@ -41,7 +29,11 @@
     private string TitleText => string.IsNullOrWhiteSpace(page?.Title) ? DefaultTitle : page.Title;
     private string? SummaryText => string.IsNullOrWhiteSpace(page?.Summary) ? DefaultSummary : page.Summary;
 
-    protected override async Task OnParametersSetAsync() => page = string.IsNullOrWhiteSpace(Slug)
-        ? null
-        : await ContentPageService.GetBySlugAsync(Slug);
+    private List<CmsContentBlock> sections = [];
+    protected override async Task OnParametersSetAsync()
+    {
+        page = string.IsNullOrWhiteSpace(Slug) ? null : await ContentPageService.GetBySlugAsync(Slug);
+        sections = CmsContentParser.Parse(page?.Content)
+            .Where(x => x.TableId.HasValue || (ShowContent && !x.IsImage)).ToList();
+    }
 }

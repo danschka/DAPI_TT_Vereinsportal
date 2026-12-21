@@ -50,6 +50,26 @@ public class ContentPageService
             .FirstOrDefaultAsync(x => x.Id == id);
     }
 
+    public async Task<List<ActionCard>> GetActionCardsAsync(int parentId)
+    {
+        var children = await _context.ContentPages.AsNoTracking().AsSplitQuery()
+            .Where(p => p.ParentId == parentId && p.IsActive && p.Parent!.IsActive && p.Parent.Slug == "aktionen")
+            .Include(p => p.GalleryGroups.Where(g => g.GalleryGroup!.IsPublic))
+            .ThenInclude(g => g.GalleryGroup).ThenInclude(g => g!.Images).ThenInclude(i => i.GalleryImage)
+            .OrderBy(p => p.SortOrder).ThenBy(p => p.Title)
+            .ToListAsync();
+
+        return children.Select(page =>
+        {
+            var images = CmsContentParser.Parse(page.Content).Select(b => b.ImagePath)
+                .Concat(page.GalleryGroups.OrderBy(g => g.SortOrder)
+                    .SelectMany(g => g.GalleryGroup!.Images.OrderBy(i => i.SortOrder))
+                    .Select(i => i.GalleryImage?.ImagePath));
+            var cover = images.FirstOrDefault(path => WebFilePathValidator.Exists(_environment, path));
+            return new ActionCard(page.Slug, page.Title, PageRoutes.Url(page), cover);
+        }).ToList();
+    }
+
     public async Task<ContentPage?> GetBySlugAsync(string slug)
     {
         var page = await _context.ContentPages
@@ -112,6 +132,13 @@ public class ContentPageService
 
     public async Task UpdateContentAsync(ContentPage page, bool publish = false)
     {
+        var tableIds = CmsContentParser.Parse(page.Content).Where(block => block.TableId.HasValue)
+            .Select(block => block.TableId!.Value).Distinct().ToArray();
+        await using var transaction = tableIds.Length > 0 ? await _context.Database.BeginTransactionAsync() : null;
+        if (tableIds.Length > 0 && await _context.SiteSettings.CountAsync(s =>
+                s.Key.StartsWith(PageTableService.Prefix) && tableIds.Contains(s.Id)) != tableIds.Length)
+            throw new InvalidOperationException("Eine ausgewählte Tabelle ist nicht mehr verfügbar. Bitte den Abschnitt entfernen oder eine andere Tabelle auswählen.");
+
         var existing = await _context.ContentPages.FindAsync(page.Id);
 
         if (existing is null)
@@ -137,6 +164,7 @@ public class ContentPageService
 
         existing.UpdatedAt = DateTime.Now;
         await _context.SaveChangesAsync();
+        if (transaction is not null) await transaction.CommitAsync();
     }
 
     public async Task DeleteAsync(int id)

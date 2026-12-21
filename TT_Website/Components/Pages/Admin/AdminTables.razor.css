@@ -1,0 +1,8 @@
+.content-card { min-width: 0; max-width: 100%; }
+.paste-data { margin: 1.25rem 0; }
+.paste-data summary { color: var(--club-blue); font-weight: 700; }
+.paste-data textarea { margin: .5rem 0; white-space: pre; }
+.header-cell { display: flex; gap: .5rem; align-items: center; }
+.table-editor input { min-width: 10rem; margin: 0; }
+.table-editor td:last-child { width: 3rem; }
+.table-editor button { min-width: 2rem; }

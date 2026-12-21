@@ -51,6 +51,7 @@
                 </Authorized>
                 <NotAuthorized><a class="club-login" href="/admin/login">Admin Login</a></NotAuthorized>
             </AuthorizeView>
+            <InstagramLink />
         </div>
 
         <input id="site-nav-toggle" type="checkbox" class="site-nav-toggle" />
@@ -93,12 +94,18 @@
                 <AuthorizeView>
                     <Authorized>
                         <a href="/admin" onclick="closeClubNavigation()">Admin</a>
-                        <form method="post" action="/admin/auth/logout">
-                            <AntiforgeryToken />
-                            <button type="submit" class="club-login">Logout</button>
-                        </form>
+                        <div class="mobile-account">
+                            <form method="post" action="/admin/auth/logout">
+                                <AntiforgeryToken />
+                                <button type="submit" class="club-login">Logout</button>
+                            </form>
+                            <InstagramLink />
+                        </div>
                     </Authorized>
-                    <NotAuthorized><a href="/admin/login" onclick="closeClubNavigation()">Admin Login</a></NotAuthorized>
+                    <NotAuthorized>
+                        <a href="/admin/login" onclick="closeClubNavigation()">Admin Login</a>
+                        <div class="mobile-account"><InstagramLink /></div>
+                    </NotAuthorized>
                 </AuthorizeView>
             </div>
         </div>
@@ -152,8 +159,15 @@
         navigation = [];
         foreach (var page in ordered.Concat(extra))
         {
-            if (page.Slug == "mannschaften-cms" && !page.Children.Any(x => x.Slug == "mannschaftsuebersicht")) continue;
-            var children = page.Children.Where(x => x.Slug != "mannschaftsuebersicht").Select(ToLink).ToList();
+            if (page.Slug == "mannschaften-cms")
+            {
+                var links = CompetitionLinks.For(page.Children);
+                var menu = links.Select(x => new NavigationItem(x.Title, x.Url, x.External)).ToList();
+                menu.AddRange(page.Children.Where(x => !CompetitionLinks.IsStandard(x.Slug)).Select(ToLink));
+                navigation.Add(new("Spielbetrieb", links[0].Url, links[0].External, menu));
+                continue;
+            }
+            var children = page.Slug == "aktionen" ? new List<NavigationItem>() : page.Children.Select(ToLink).ToList();
             if (page.Slug == "ueber-uns")
             {
                 if (membership is not null) children.Add(ToLink(membership));

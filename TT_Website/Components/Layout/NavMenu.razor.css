@@ -1,1 +1,6 @@
-/* Navigation styling lives in wwwroot/app.css so the public and admin layout share one design system. */
+.club-header ::deep .instagram-link { width: 42px; padding: 0; flex: none; }
+.mobile-account { display: flex; gap: .65rem; }
+.mobile-account form { flex: 1; }
+@media (max-width: 1280px) {
+    .club-nav__item ::deep .club-nav__link { white-space: normal; overflow-wrap: anywhere; }
+}

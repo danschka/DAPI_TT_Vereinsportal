@@ -1,0 +1,30 @@
+@using TT_Website.Models
+@using TT_Website.Services
+@inject ContentPageService Pages
+
+@if (cards.Count > 0)
+{
+    <nav class="action-grid" aria-label="Unsere Aktionen">
+        @foreach (var card in cards)
+        {
+            var external = SafeUrls.HttpOrNull(card.Url) is not null;
+            <a class="action-tile" href="@card.Url" target="@(external ? "_blank" : null)" rel="@(external ? "noopener noreferrer" : null)">
+                @if (card.Cover is not null)
+                {
+                    <img src="@card.Cover" alt="" loading="lazy" />
+                }
+                else
+                {
+                    <ActionIllustration Slug="@card.Slug" />
+                }
+                <span>@card.Title</span>
+            </a>
+        }
+    </nav>
+}
+
+@code {
+    [Parameter] public int ParentId { get; set; }
+    private List<ActionCard> cards = [];
+    protected override async Task OnParametersSetAsync() => cards = await Pages.GetActionCardsAsync(ParentId);
+}

@@ -1,0 +1,170 @@
+@page "/admin/tables"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@using TT_Website.Models
+@using TT_Website.Services
+@inject PageTableService Tables
+
+<header class="admin-page-header">
+    <h1>Tabellen verwalten</h1>
+    <a class="btn btn-outline-primary" href="/admin/pages">Seiten verwalten</a>
+</header>
+
+<section class="content-card">
+    <div class="form-row">
+        <div>
+            <label for="table-select" class="form-label">Tabelle</label>
+            <select id="table-select" class="form-select" @bind="selectedId" @bind:after="SelectTable" disabled="@busy">
+                <option value="">Neue Tabelle</option>
+                @foreach (var pair in saved.OrderBy(p => p.Value.Name))
+                {
+                    <option value="@pair.Key">@pair.Value.Name</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label for="table-name" class="form-label">Name und Überschrift</label>
+            <input id="table-name" class="form-control" maxlength="120" @bind="draft.Name" placeholder="z. B. Vereinsmeister" />
+        </div>
+    </div>
+    <details class="paste-data" @key="selectedId">
+        <summary>Daten aus Excel oder einer anderen Tabelle einfügen</summary>
+        <label for="paste" class="form-text">Den Bereich inklusive Spaltenüberschriften kopieren und hier einfügen. Die neuen Daten ersetzen den Entwurf.</label>
+        <textarea id="paste" class="form-control" rows="4" @bind="clipboard" maxlength="10000"></textarea>
+        <button class="btn btn-outline-primary btn-sm" type="button" @onclick="Paste">In Entwurf übernehmen</button>
+    </details>
+
+    <div class="table-responsive">
+        <table class="table align-middle table-editor" aria-label="Tabellendaten">
+            <thead>
+                <tr>
+                    @for (int i = 0; i < draft.Rows[0].Count; i++)
+                    {
+                        var column = i;
+                        <th>
+                            <div class="header-cell">
+                                <input class="form-control" @bind="draft.Rows[0][column]" maxlength="@PageTable.MaxCellLength"
+                                       aria-label="Überschrift @(column + 1)" placeholder="Spalte @(column + 1)" />
+                                <button type="button" class="btn btn-outline-light btn-sm" disabled="@(draft.Rows[0].Count == 1)"
+                                        aria-label="Spalte @(column + 1) entfernen" title="Spalte entfernen" @onclick="() => RemoveColumn(column)">×</button>
+                            </div>
+                        </th>
+                    }
+                    <th><span class="visually-hidden">Zeilen bearbeiten</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (int i = 1; i < draft.Rows.Count; i++)
+                {
+                    var row = i;
+                    <tr @key="draft.Rows[row]">
+                        @for (int j = 0; j < draft.Rows[row].Count; j++)
+                        {
+                            var column = j;
+                            <td><input class="form-control" @bind="draft.Rows[row][column]" maxlength="@PageTable.MaxCellLength"
+                                       aria-label="Zeile @row, Spalte @(column + 1)" /></td>
+                        }
+                        <td>
+                            <button class="btn btn-outline-secondary btn-sm" type="button" disabled="@(draft.Rows.Count == 2)"
+                                    title="Zeile entfernen" aria-label="Zeile @row entfernen" @onclick="() => draft.Rows.RemoveAt(row)">×</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="button-row compact">
+        <button type="button" class="btn btn-outline-primary btn-sm" @onclick="AddRow" disabled="@(draft.Rows.Count > PageTable.MaxRows)">Zeile hinzufügen</button>
+        <button type="button" class="btn btn-outline-primary btn-sm" @onclick="AddColumn" disabled="@(draft.Rows[0].Count >= PageTable.MaxColumns)">Spalte hinzufügen</button>
+    </div>
+    @if (message.Length > 0)
+    {
+        <div class="alert @(error ? "alert-warning" : "alert-success") mt-3" role="status">@message</div>
+    }
+    <div class="button-row">
+        <button class="btn btn-primary" type="button" @onclick="Save" disabled="@busy">Tabelle speichern</button>
+        <button class="btn btn-outline-secondary" type="button" @onclick="SelectTable" disabled="@busy">Zurücksetzen</button>
+        @if (selectedId.HasValue)
+        {
+            @if (confirmDelete)
+            {
+                <button class="btn btn-danger" type="button" @onclick="Delete" disabled="@busy">Endgültig löschen</button>
+                <button class="btn btn-outline-secondary" type="button" @onclick="() => confirmDelete = false">Abbrechen</button>
+            }
+            else
+            {
+                <button class="btn btn-outline-danger" type="button" @onclick="() => confirmDelete = true">Tabelle löschen</button>
+            }
+        }
+    </div>
+</section>
+
+@code {
+    private Dictionary<int, PageTable> saved = [];
+    private int? selectedId;
+    private PageTable draft = new();
+    private string clipboard = "";
+    private string message = "";
+    private bool error, busy, confirmDelete;
+
+    protected override async Task OnInitializedAsync() => saved = await Tables.LoadAsync();
+
+    private void SelectTable()
+    {
+        draft = selectedId is int id && saved.TryGetValue(id, out var table)
+            ? new PageTable { Name = table.Name, Rows = table.Rows.Select(row => row.ToList()).ToList() }
+            : new PageTable();
+        clipboard = message = "";
+        confirmDelete = error = false;
+    }
+
+    private void AddRow() => draft.Rows.Add(Enumerable.Repeat("", draft.Rows[0].Count).ToList());
+    private void AddColumn() => draft.Rows.ForEach(row => row.Add(""));
+    private void RemoveColumn(int column) => draft.Rows.ForEach(row => row.RemoveAt(column));
+
+    private void Paste()
+    {
+        try
+        {
+            if (clipboard.Length >= 10000)
+                throw new InvalidDataException("Bitte weniger als 10.000 Zeichen auf einmal einfügen.");
+            draft.Rows = PageTable.FromClipboard(clipboard);
+            clipboard = message = "";
+        }
+        catch (InvalidDataException ex) { ShowError(ex.Message); }
+    }
+
+    private Task Save() => Change(async () =>
+    {
+        selectedId = await Tables.SaveAsync(selectedId, draft);
+        saved[selectedId.Value] = draft;
+        SelectTable();
+        message = "Tabelle gespeichert. Du kannst sie unter „Seiten verwalten“ einfügen.";
+    });
+
+    private Task Delete() => Change(async () =>
+    {
+        if (selectedId is not int id) return;
+        await Tables.DeleteAsync(id);
+        saved.Remove(id);
+        selectedId = null;
+        SelectTable();
+        message = "Tabelle gelöscht.";
+    });
+
+    private async Task Change(Func<Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        try { await action(); }
+        catch (InvalidDataException ex) { ShowError(ex.Message); }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException) { ShowError("Speichern fehlgeschlagen. Bitte die Seite neu laden."); }
+        finally { busy = confirmDelete = false; }
+    }
+
+    private void ShowError(string value)
+    {
+        message = value;
+        error = true;
+    }
+}

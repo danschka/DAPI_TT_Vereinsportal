@@ -21,15 +21,16 @@
     else
     {
         <div class="member-line-chart" aria-label="Liniendiagramm der Mitgliederentwicklung">
-            <div class="member-chart-plot">
+            <div class="member-chart-plot" style="--label-width:@(axisMaximum.ToString().Length)ch">
             <svg viewBox="0 0 1160 360" role="img" preserveAspectRatio="none">
                 <title>Mitgliederentwicklung von 2014 bis heute</title>
 
-                @foreach (var y in GridYValues)
+                @foreach (var tick in yTicks)
                 {
-                    <line class="member-line-chart__grid" x1="40" y1="@y" x2="1080" y2="@y" />
+                    <line class="member-line-chart__grid" x1="40" y1="@Format(tick.Y)" x2="1080" y2="@Format(tick.Y)" />
                 }
 
+                <line class="member-line-chart__axis" x1="40" y1="40" x2="40" y2="300" />
                 <line class="member-line-chart__axis" x1="40" y1="300" x2="1080" y2="300" />
                 <polyline class="member-line-chart__line" points="@LinePoints" />
 
@@ -50,6 +51,10 @@
                 }
 
             </svg>
+            @foreach (var tick in yTicks)
+            {
+                <span class="member-chart-value" style="top:@(Format(tick.Y / 360 * 100))%">@tick.Value</span>
+            }
             @foreach (var label in xLabels)
             {
                 <span class="member-chart-date" style="left:@(Format(label.X / 1160 * 100))%">
@@ -87,7 +92,8 @@
 
 @code {
     private static readonly CultureInfo GermanCulture = CultureInfo.GetCultureInfo("de-DE");
-    private static readonly double[] GridYValues = [40, 95, 150, 205, 260, 300];
+    private long axisMaximum;
+    private readonly List<(long Value, double Y)> yTicks = [];
 
     private List<MemberDevelopmentEntry> entries = [];
     private List<ChartPoint> chartPoints = [];
@@ -111,13 +117,22 @@
         var minDate = entries.Min(x => x.Date);
         var maxDate = entries.Max(x => x.Date);
         var totalDays = Math.Max(1, (maxDate - minDate).TotalDays);
-        var maxValue = Math.Max(1, entries.Max(x => x.Value));
+        var maximum = Math.Max(1, entries.Max(x => x.Value));
+        long magnitude = 1;
+        while (magnitude * 50 < maximum) magnitude *= 10;
+        var step = new[] { 1, 2, 5, 10 }.Select(factor => factor * magnitude)
+            .First(interval => interval * 5 >= maximum);
+        axisMaximum = ((maximum + step - 1) / step) * step;
+        double ScaleY(long value) => 300 - value * 260.0 / axisMaximum;
+        yTicks.Clear();
+        for (long value = 0; value <= axisMaximum; value += step)
+            yTicks.Add((value, ScaleY(value)));
 
         chartPoints = entries
             .Select(entry =>
             {
                 var x = 40 + ((entry.Date - minDate).TotalDays / totalDays * 1040);
-                var y = 300 - (entry.Value / (double)maxValue * 260);
+                var y = ScaleY(entry.Value);
                 return new ChartPoint(
                     x,
                     y,

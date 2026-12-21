@@ -4,7 +4,7 @@ namespace TT_Website.Models;
 
 public sealed record CmsContentBlock(string? Heading, string Text, string? ImagePath = null,
     string ImagePlacement = "above", int ImageWidth = 50, string? ImageAlt = null,
-    string? ImageCaption = null, bool TextWithImage = false)
+    string? ImageCaption = null, bool TextWithImage = false, int? TableId = null)
 {
     public bool HasImage => !string.IsNullOrWhiteSpace(ImagePath);
     public bool IsImage => HasImage && !TextWithImage;
@@ -17,10 +17,10 @@ public static class CmsContentParser
 
     public static string Serialize(IEnumerable<CmsContentBlock> content)
     {
-        var blocks = content.Where(block => block.HasImage || !string.IsNullOrWhiteSpace(block.Heading) || !string.IsNullOrWhiteSpace(block.Text))
+        var blocks = content.Where(block => block.TableId.HasValue || block.HasImage || !string.IsNullOrWhiteSpace(block.Heading) || !string.IsNullOrWhiteSpace(block.Text))
             .Select(Normalize).ToList();
         // Keep ordinary text pages compatible with the existing format.
-        if (!blocks.Any(block => block.HasImage))
+        if (!blocks.Any(block => block.HasImage || block.TableId.HasValue))
             return string.Join("\n\n", blocks.Select(block => string.IsNullOrWhiteSpace(block.Heading)
                 ? block.Text : $"### {block.Heading}\n{block.Text}"));
         return RichContentPrefix + JsonSerializer.Serialize(blocks);

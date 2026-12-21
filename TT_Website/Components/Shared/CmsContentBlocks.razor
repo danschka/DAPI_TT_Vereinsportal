@@ -1,10 +1,19 @@
 @using TT_Website.Models
 @using TT_Website.Services
 @inject IWebHostEnvironment Environment
+@inject PageTableService PageTables
 
 <section class="cms-section-list">
     @foreach (var block in Blocks)
     {
+        @if (block.TableId is int id)
+        {
+            @if (tables.TryGetValue(id, out var table))
+            {
+                <DataTableCard Title="@table.Name" Rows="@table.Rows" />
+            }
+            continue;
+        }
         var imagePath = WebFilePathValidator.GetExistingPath(Environment, block.ImagePath);
         var placement = CmsContentParser.NormalizePlacement(block.ImagePlacement);
         <article class="content-card cms-text-card cms-flow cms-flow--@placement" style="--image-width:@(Math.Clamp(block.ImageWidth, 10, 100))%">
@@ -27,6 +36,14 @@
 
 @code {
     [Parameter] public IReadOnlyList<CmsContentBlock> Blocks { get; set; } = [];
+    [Parameter] public Dictionary<int, PageTable>? PreviewTables { get; set; }
+    private Dictionary<int, PageTable> tables = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var ids = Blocks.Where(b => b.TableId.HasValue).Select(b => b.TableId!.Value).Distinct().ToArray();
+        tables = PreviewTables ?? (ids.Length > 0 ? await PageTables.LoadAsync(ids) : []);
+    }
 
     private RenderFragment Image(CmsContentBlock block, string path) => @<figure class="cms-flow__image">
         <img src="@path" alt="@(block.ImageAlt ?? "")" loading="lazy" />

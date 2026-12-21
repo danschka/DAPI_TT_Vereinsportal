@@ -90,6 +90,7 @@ namespace TT_Website
             builder.Services.AddScoped<TeamService>();
             builder.Services.AddScoped<FileUploadService>();
             builder.Services.AddScoped<ContentPageService>();
+            builder.Services.AddScoped<PageTableService>();
             builder.Services.AddScoped<SiteSettingsService>();
             builder.Services.AddScoped<SiteSeedService>();
             builder.Services.AddScoped<CalendarEventService>();

@@ -1,0 +1,60 @@
+<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <path fill="#b9e6f8" d="M0 0h400v300H0z" />
+    <circle fill="#fff5c3" cx="300" cy="68" r="43" />
+    <path fill="#76bfda" d="M0 142 90 56l91 88 60-48 38 28 73-43 48 34v185H0Z" />
+    <path fill="#3284b7" d="M0 161Q75 104 200 162T400 130V300H0Z" />
+    @switch (Slug)
+    {
+        case "bogenberg-weihnachtsmarkt":
+            <path fill="#133c6c" d="M0 0h400v151Q340 100 252 144T0 133Z" />
+            <circle cx="306" cy="50" r="24" fill="#ffe5a2" />
+            <path d="M0 22Q200 100 400 22" fill="none" stroke="#fff" stroke-width="2" />
+            <path d="M0 24Q200 102 400 24" fill="none" stroke="#ffe291" stroke-width="9" stroke-linecap="round" stroke-dasharray="1 23" />
+            <path fill="#e1f7ff" d="M0 195Q105 156 400 190V300H0Z" />
+            <path fill="#074359" d="M28 211 69 132H49L89 65l38 67h-17l36 79Zm238 0 45-65h-20l36-60 38 60h-19l41 65Z" />
+            <path fill="#aa4a28" d="M115 125h170v89H115z" />
+            <path fill="#ffda83" d="M129 135h142v44H129z" />
+            <path fill="#de673d" d="M95 129 200 71l105 58z" />
+            <path d="M94 127 200 69l106 58M116 180h168" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" />
+            <path fill="#ffe291" d="m200 80 5 11 13 1-10 8 3 12-11-6-11 6 3-12-10-8 13-1Z" />
+            break;
+        case "jugendbildungsmassnahmen":
+            <path d="M86 89q56-14 114 21 58-35 114-21v114q-65-5-114 21-49-26-114-21Z" fill="#104682" />
+            <path d="M100 72q49-6 100 25v112q-52-30-100-25Z" fill="#fff" />
+            <path d="M300 72q-49-6-100 25v112q52-30 100-25Z" fill="#dff5ff" />
+            <path d="M121 105l54 13m-54 9 54 13m-54 9 54 13m49-44 53-13m-53 35 53-13m-53 35 53-13" stroke="#679ac4" stroke-width="6" stroke-linecap="round" />
+            <path d="m249 178 55-132 18 8-55 132-17 15Z" fill="#ff983b" />
+            break;
+        case "schnuppermobil":
+            <path fill="#fff" d="M63 74q0-12 12-12h175l68 74h18q12 0 12 12v46H63Z" />
+            <path fill="#174778" d="M244 79h-7v56h61Z" />
+            <path fill="#0674be" d="M63 155h285v39H63Z" />
+            <circle cx="121" cy="192" r="28" fill="#122d50" /><circle cx="121" cy="192" r="13" fill="#ddefff" />
+            <circle cx="290" cy="192" r="28" fill="#122d50" /><circle cx="290" cy="192" r="13" fill="#ddefff" />
+            <path stroke="#173c68" stroke-width="10" d="m156 115-27 30" />
+            <circle cx="159" cy="105" r="27" fill="#e95645" /><circle cx="199" cy="92" r="9" fill="#fcb442" />
+            break;
+        case "trikot-tag-blsv":
+            <path fill="#0a5da4" stroke="#fff" stroke-width="6" d="M165 51q35 34 70 0l44 16 43 57-40 24-19-24v106H137V124l-19 24-40-24 43-57Z" />
+            <path fill="#268bcd" d="m140 189 120-64v25l-120 64Z" />
+            <path fill="#fff" d="M219 94h26v19l-13 9-13-9Z" />
+            break;
+        default:
+            <path fill="#134872" d="m53 206 81-71h132l81 71v23H53Z" />
+            <path fill="#128ab2" stroke="white" stroke-width="4" d="m53 206 81-71h132l81 71Z" />
+            <path stroke="#fff" stroke-width="3" d="M200 135v71M94 169h212" />
+            <path fill="#193659" d="M94 138h212v30H94Z" />
+            <path stroke="#fff" stroke-width="3" d="M94 138h212" />
+            <g transform="rotate(-35 170 95)">
+                <rect x="159" y="106" width="22" height="66" rx="5" fill="#edb168" />
+                <ellipse cx="170" cy="84" rx="46" ry="50" fill="#9b3b39" />
+                <ellipse cx="173" cy="80" rx="46" ry="50" fill="#f95b49" />
+            </g>
+            <circle cx="240" cy="88" r="16" fill="#fff" />
+            break;
+    }
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public string Slug { get; set; } = "";
+}

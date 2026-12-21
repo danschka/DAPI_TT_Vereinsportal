@@ -44,6 +44,11 @@ else
     }
 
     <ContentGalleryGroups Groups="contentPage.GalleryGroups" />
+
+    @if (contentPage.Slug == "aktionen")
+    {
+        <ActionCards ParentId="contentPage.Id" />
+    }
 }
 
 @code {
