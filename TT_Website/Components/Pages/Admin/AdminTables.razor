@@ -1,88 +1,143 @@
 @page "/admin/tables"
+@page "/admin/charts"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
 @rendermode InteractiveServer
 @using TT_Website.Models
 @using TT_Website.Services
 @inject PageTableService Tables
 
+@{ var (preview, previewHint) = GetPreview(); }
+
 <header class="admin-page-header">
-    <h1>Tabellen verwalten</h1>
+    <h1>Diagramme verwalten</h1>
     <a class="btn btn-outline-primary" href="/admin/pages">Seiten verwalten</a>
 </header>
 
 <section class="content-card">
     <div class="form-row">
         <div>
-            <label for="table-select" class="form-label">Tabelle</label>
+            <label for="table-select" class="form-label">Diagramm</label>
             <select id="table-select" class="form-select" @bind="selectedId" @bind:after="SelectTable" disabled="@busy">
-                <option value="">Neue Tabelle</option>
+                <option value="">Neues Diagramm</option>
                 @foreach (var pair in saved.OrderBy(p => p.Value.Name))
                 {
-                    <option value="@pair.Key">@pair.Value.Name</option>
+                    <option value="@pair.Key">@pair.Value.Name @(!pair.Value.ChartType.HasValue ? "(bisherige Tabelle)" : "")</option>
                 }
             </select>
         </div>
         <div>
-            <label for="table-name" class="form-label">Name und Überschrift</label>
-            <input id="table-name" class="form-control" maxlength="120" @bind="draft.Name" placeholder="z. B. Vereinsmeister" />
+            <label for="table-name" class="form-label">Diagrammtitel</label>
+            <input id="table-name" class="form-control" maxlength="120" @bind="draft.Name" @bind:event="oninput" placeholder="z. B. Mitglieder nach Altersgruppe" />
         </div>
     </div>
-    <details class="paste-data" @key="selectedId">
-        <summary>Daten aus Excel oder einer anderen Tabelle einfügen</summary>
-        <label for="paste" class="form-text">Den Bereich inklusive Spaltenüberschriften kopieren und hier einfügen. Die neuen Daten ersetzen den Entwurf.</label>
-        <textarea id="paste" class="form-control" rows="4" @bind="clipboard" maxlength="10000"></textarea>
-        <button class="btn btn-outline-primary btn-sm" type="button" @onclick="Paste">In Entwurf übernehmen</button>
-    </details>
-
-    <div class="table-responsive">
-        <table class="table align-middle table-editor" aria-label="Tabellendaten">
-            <thead>
-                <tr>
-                    @for (int i = 0; i < draft.Rows[0].Count; i++)
-                    {
-                        var column = i;
-                        <th>
-                            <div class="header-cell">
-                                <input class="form-control" @bind="draft.Rows[0][column]" maxlength="@PageTable.MaxCellLength"
-                                       aria-label="Überschrift @(column + 1)" placeholder="Spalte @(column + 1)" />
-                                <button type="button" class="btn btn-outline-light btn-sm" disabled="@(draft.Rows[0].Count == 1)"
-                                        aria-label="Spalte @(column + 1) entfernen" title="Spalte entfernen" @onclick="() => RemoveColumn(column)">×</button>
-                            </div>
-                        </th>
-                    }
-                    <th><span class="visually-hidden">Zeilen bearbeiten</span></th>
-                </tr>
-            </thead>
-            <tbody>
-                @for (int i = 1; i < draft.Rows.Count; i++)
+    @if (selectedId is int id && saved[id].ChartType is null)
+    {
+        <p class="alert alert-info mt-3">Diese Tabelle bleibt bis zum Speichern unverändert. Danach zeigen alle verknüpften Seiten das Diagramm.</p>
+    }
+    <div class="chart-types" role="group" aria-label="Diagrammtyp">
+        @foreach (var type in new[] { ChartKind.Bar, ChartKind.Pie })
+        {
+            <button type="button" class="btn @(draft.ChartType == type ? "btn-primary" : "btn-outline-primary")"
+                    aria-pressed="@(draft.ChartType == type ? "true" : "false")" @onclick="() => draft.ChartType = type">
+                @if (type == ChartKind.Bar)
                 {
-                    var row = i;
-                    <tr @key="draft.Rows[row]">
-                        @for (int j = 0; j < draft.Rows[row].Count; j++)
-                        {
-                            var column = j;
-                            <td><input class="form-control" @bind="draft.Rows[row][column]" maxlength="@PageTable.MaxCellLength"
-                                       aria-label="Zeile @row, Spalte @(column + 1)" /></td>
-                        }
-                        <td>
-                            <button class="btn btn-outline-secondary btn-sm" type="button" disabled="@(draft.Rows.Count == 2)"
-                                    title="Zeile entfernen" aria-label="Zeile @row entfernen" @onclick="() => draft.Rows.RemoveAt(row)">×</button>
-                        </td>
-                    </tr>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h16v4H2zm0 7h20v4H2zm0 7h11v4H2z"/></svg>
+                    <span>Balkendiagramm</span>
                 }
-            </tbody>
-        </table>
+                else
+                {
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2a10 10 0 1 0 11 11H11zm2 0v9h9a10 10 0 0 0-9-9"/></svg>
+                    <span>Kreisdiagramm</span>
+                }
+            </button>
+        }
     </div>
-    <div class="button-row compact">
-        <button type="button" class="btn btn-outline-primary btn-sm" @onclick="AddRow" disabled="@(draft.Rows.Count > PageTable.MaxRows)">Zeile hinzufügen</button>
-        <button type="button" class="btn btn-outline-primary btn-sm" @onclick="AddColumn" disabled="@(draft.Rows[0].Count >= PageTable.MaxColumns)">Spalte hinzufügen</button>
+    <div class="chart-workspace">
+        <div class="chart-input">
+            <h2>Daten</h2>
+            <p class="form-text">Gib pro Zeile eine Beschriftung und einen Wert ein. Für Kreisdiagramme werden die Anteile automatisch berechnet.</p>
+            <details class="paste-data" @key="selectedId">
+                <summary>Daten aus Excel oder CSV einfügen</summary>
+                <label for="paste" class="form-text">Kopiere zwei oder mehr Spalten mit oder ohne Kopfzeile. Die neuen Daten ersetzen den Entwurf.</label>
+                <textarea id="paste" class="form-control" rows="4" @bind="clipboard" maxlength="10000" placeholder="@("Gruppe;Mitglieder\nJugend;38\nErwachsene;92")"></textarea>
+                <button class="btn btn-outline-primary btn-sm" type="button" @onclick="Paste">In Entwurf übernehmen</button>
+            </details>
+
+            <div class="form-row mb-3">
+                <div>
+                    <label for="label-column" class="form-label">Beschriftung</label>
+                    <select id="label-column" class="form-select" @bind="draft.LabelColumn">@Columns()</select>
+                </div>
+                <div>
+                    <label for="value-column" class="form-label">Zahlenwerte</label>
+                    <select id="value-column" class="form-select" @bind="draft.ValueColumn">@Columns()</select>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table align-middle table-editor" aria-label="Diagrammdaten">
+                    <thead>
+                        <tr>
+                            @for (int i = 0; i < draft.Rows[0].Count; i++)
+                            {
+                                var column = i;
+                                <th>
+                                    <div class="header-cell">
+                                        <input class="form-control" @bind="draft.Rows[0][column]" @bind:event="oninput" maxlength="@PageTable.MaxCellLength"
+                                               aria-label="Überschrift @(column + 1)" placeholder="Spalte @(column + 1)" />
+                                        @if (draft.Rows[0].Count > 2)
+                                        {
+                                            <button type="button" class="btn btn-outline-light btn-sm"
+                                                    aria-label="Spalte @(column + 1) entfernen" title="Spalte entfernen" @onclick="() => RemoveColumn(column)">×</button>
+                                        }
+                                    </div>
+                                </th>
+                            }
+                            <th><span class="visually-hidden">Zeilen bearbeiten</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (int i = 1; i < draft.Rows.Count; i++)
+                        {
+                            var row = i;
+                            <tr @key="draft.Rows[row]">
+                                @for (int j = 0; j < draft.Rows[row].Count; j++)
+                                {
+                                    var column = j;
+                                    <td><input class="form-control" @bind="draft.Rows[row][column]" @bind:event="oninput" maxlength="@PageTable.MaxCellLength"
+                                               inputmode="@(column == draft.ValueColumn ? "decimal" : "text")"
+                                               aria-label="Zeile @row, Spalte @(column + 1)" /></td>
+                                }
+                                <td>
+                                    <button class="btn btn-outline-secondary btn-sm" type="button" disabled="@(draft.Rows.Count == 2)"
+                                            title="Zeile entfernen" aria-label="Zeile @row entfernen" @onclick="() => draft.Rows.RemoveAt(row)">×</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="button-row compact">
+                <button type="button" class="btn btn-outline-primary btn-sm" @onclick="AddRow" disabled="@(draft.Rows.Count > PageTable.MaxRows)">Zeile hinzufügen</button>
+            </div>
+        </div>
+        <section class="chart-preview" aria-label="Diagrammvorschau">
+            <h2>Vorschau</h2>
+            @if (preview is not null)
+            {
+                <PageChart Title="@(string.IsNullOrWhiteSpace(draft.Name) ? "Neues Diagramm" : draft.Name)" Data="preview" />
+            }
+            else
+            {
+                <div class="chart-hint" role="status">@previewHint</div>
+            }
+        </section>
     </div>
     @if (message.Length > 0)
     {
         <div class="alert @(error ? "alert-warning" : "alert-success") mt-3" role="status">@message</div>
     }
     <div class="button-row">
-        <button class="btn btn-primary" type="button" @onclick="Save" disabled="@busy">Tabelle speichern</button>
+        <button class="btn btn-primary" type="button" @onclick="Save" disabled="@(busy || preview is null)">Diagramm speichern</button>
         <button class="btn btn-outline-secondary" type="button" @onclick="SelectTable" disabled="@busy">Zurücksetzen</button>
         @if (selectedId.HasValue)
         {
@@ -93,7 +148,7 @@
             }
             else
             {
-                <button class="btn btn-outline-danger" type="button" @onclick="() => confirmDelete = true">Tabelle löschen</button>
+                <button class="btn btn-outline-danger" type="button" @onclick="() => confirmDelete = true">Diagramm löschen</button>
             }
         }
     </div>
@@ -102,25 +157,54 @@
 @code {
     private Dictionary<int, PageTable> saved = [];
     private int? selectedId;
-    private PageTable draft = new();
+    private PageTable draft = NewChart();
     private string clipboard = "";
     private string message = "";
     private bool error, busy, confirmDelete;
 
     protected override async Task OnInitializedAsync() => saved = await Tables.LoadAsync();
 
+    private static PageTable NewChart() => new()
+    {
+        ChartType = ChartKind.Bar,
+        Rows = [["Kategorie", "Wert"], ["", ""], ["", ""], ["", ""]]
+    };
+
+    private RenderFragment Columns() => @<text>
+        @for (int i = 0; i < draft.Rows[0].Count; i++)
+        {
+            <option value="@i">@(i + 1) · @draft.Rows[0][i]</option>
+        }
+    </text>;
+
+    private (ChartData? Chart, string Hint) GetPreview()
+    {
+        try { return (ChartData.Create(draft), ""); }
+        catch (InvalidDataException ex) { return (null, ex.Message); }
+    }
+
     private void SelectTable()
     {
         draft = selectedId is int id && saved.TryGetValue(id, out var table)
-            ? new PageTable { Name = table.Name, Rows = table.Rows.Select(row => row.ToList()).ToList() }
-            : new PageTable();
+            ? new PageTable { Name = table.Name, Rows = table.Rows.Select(row => row.ToList()).ToList(),
+                ChartType = table.ChartType ?? ChartKind.Bar, LabelColumn = table.LabelColumn, ValueColumn = table.ValueColumn }
+            : NewChart();
+        if (draft.Rows[0].Count == 1)
+        {
+            draft.Rows.ForEach(row => row.Add(""));
+            draft.Rows[0][1] = "Wert";
+        }
         clipboard = message = "";
         confirmDelete = error = false;
     }
 
     private void AddRow() => draft.Rows.Add(Enumerable.Repeat("", draft.Rows[0].Count).ToList());
-    private void AddColumn() => draft.Rows.ForEach(row => row.Add(""));
-    private void RemoveColumn(int column) => draft.Rows.ForEach(row => row.RemoveAt(column));
+    private void RemoveColumn(int column)
+    {
+        draft.Rows.ForEach(row => row.RemoveAt(column));
+        draft.LabelColumn = 0;
+        draft.ValueColumn = 1;
+    }
 
     private void Paste()
     {
@@ -128,7 +212,9 @@
         {
             if (clipboard.Length >= 10000)
                 throw new InvalidDataException("Bitte weniger als 10.000 Zeichen auf einmal einfügen.");
-            draft.Rows = PageTable.FromClipboard(clipboard);
+            draft.Rows = ChartData.FromClipboard(clipboard);
+            draft.LabelColumn = 0;
+            draft.ValueColumn = 1;
             clipboard = message = "";
         }
         catch (InvalidDataException ex) { ShowError(ex.Message); }
@@ -139,7 +225,7 @@
         selectedId = await Tables.SaveAsync(selectedId, draft);
         saved[selectedId.Value] = draft;
         SelectTable();
-        message = "Tabelle gespeichert. Du kannst sie unter „Seiten verwalten“ einfügen.";
+        message = "Diagramm gespeichert. Du kannst es unter „Seiten verwalten“ einfügen.";
     });
 
     private Task Delete() => Change(async () =>
@@ -149,7 +235,7 @@
         saved.Remove(id);
         selectedId = null;
         SelectTable();
-        message = "Tabelle gelöscht.";
+        message = "Diagramm gelöscht.";
     });
 
     private async Task Change(Func<Task> action)

@@ -1,0 +1,25 @@
+.section-text__paragraph {
+    white-space: pre-line;
+}
+
+.section-text__list {
+    margin: .75rem 0;
+    padding-inline-start: 1.65rem;
+    list-style: disc outside;
+    color: #111;
+    font-size: 1.04rem;
+    line-height: 1.72;
+}
+
+.section-text__list li {
+    padding-inline-start: .25rem;
+    overflow-wrap: anywhere;
+}
+
+.section-text__list li + li {
+    margin-top: .3rem;
+}
+
+.section-text__paragraph + .section-text__paragraph {
+    margin-top: .75rem;
+}

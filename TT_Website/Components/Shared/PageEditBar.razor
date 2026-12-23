@@ -1,0 +1,16 @@
+@using TT_Website.Models
+@using TT_Website.Services
+
+<AuthorizeView Roles="Admin">
+    <div class="page-edit-bar">
+        @if (!PageRoutes.IsPublic(Page))
+        {
+            <strong>@(Page.IsActive ? "Hauptseite inaktiv" : "Inaktiv") · Nur für Admins sichtbar</strong>
+        }
+        <a class="btn btn-outline-primary btn-sm" href="@PageRoutes.EditorUrl(Page)">Seite bearbeiten</a>
+    </div>
+</AuthorizeView>
+
+@code {
+    [Parameter, EditorRequired] public ContentPage Page { get; set; } = default!;
+}

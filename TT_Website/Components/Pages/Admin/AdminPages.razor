@@ -44,11 +44,15 @@
     <div class="alert @messageClass" role="status">@message</div>
 }
 
-@if (CanEditImages || contentBlocks.Any(c => c.TableId.HasValue))
+@if (CanEditComponents)
 {
     <section class="content-card page-content-preview" aria-label="Seitenvorschau">
         <h2>Seitenvorschau: @currentPage.Title</h2>
-        <CmsContentBlocks Blocks="BuildContentBlocks()" PreviewTables="tables" />
+        <CmsContentBlocks Blocks="PreviewBlocks()" PreviewTables="tables" />
+        @if (currentPage.Slug == "kontakt")
+        {
+            <ChairContactCard Contact="chair" />
+        }
     </section>
 }
 
@@ -68,10 +72,12 @@
         @if (currentPage.Id > 0)
         {
             <div class="form-text mb-3">
-                @PageRoutes.Url(currentPage)
+                <a href="@PageRoutes.Url(currentPage)" target="_blank" rel="noopener noreferrer">Seite ansehen ↗</a>
+                @if (!currentPage.IsActive) { <span class="badge text-bg-warning">Inaktiv</span> }
+                @if (currentPage.Parent is { IsActive: false }) { <span class="badge text-bg-warning">Hauptseite inaktiv</span> }
                 @if (currentPage.Parent?.Slug == "aktionen")
                 {
-                    <p>Das erste Bild dieser Seite erscheint auf der Karte unter „Aktionen“.</p>
+                    <p>Das erste Bild dient als Vorschaubild. Ein eigenes Kartenbild kannst du auf der Seite „Aktionen“ hochladen.</p>
                 }
             </div>
 
@@ -81,42 +87,82 @@
             <label class="form-label">Kurztext</label>
             <InputTextArea class="form-control" @bind-Value="currentPage.Summary" />
 
+            @if (currentPage.Slug == "kontakt")
+            {
+                <fieldset class="page-image-editor chair-editor" disabled="@(busy || isUploadingImage)">
+                    <legend>Vorsitzender</legend>
+                    <p class="form-text">Alle ausgefüllten Felder erscheinen nach dem Speichern öffentlich auf der Kontaktseite. Leere alle Felder und entferne das Foto, um die Karte auszublenden.</p>
+                    <label class="form-label" for="chair-name">Vor- und Nachname</label>
+                    <input class="form-control" id="chair-name" maxlength="120" @bind="chair.Name" />
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label" for="chair-email">E-Mail</label>
+                            <input class="form-control" id="chair-email" type="email" maxlength="254" @bind="chair.Email" />
+                        </div>
+                        <div>
+                            <label class="form-label" for="chair-phone">Telefon</label>
+                            <input class="form-control" id="chair-phone" type="tel" maxlength="40" @bind="chair.Phone" />
+                        </div>
+                    </div>
+                    <label class="form-label" for="chair-address">Anschrift</label>
+                    <textarea class="form-control" id="chair-address" rows="3" maxlength="500" @bind="chair.Address"></textarea>
+                    <label class="form-label" for="chair-photo">Foto (optional)</label>
+                    <InputFile id="chair-photo" @key="chair.PhotoPath" OnChange="e => UploadImage(e, path => chair.PhotoPath = path)" accept="image/jpeg,image/png,image/webp,image/gif" />
+                    <p class="form-text">JPG, PNG, WEBP oder GIF bis 10 MB.</p>
+                    @if (chair.PhotoPath is not null)
+                    {
+                        <img class="page-image-editor__thumbnail" src="@chair.PhotoPath" alt="Foto des Vorsitzenden" />
+                        <button class="btn btn-outline-secondary btn-sm" type="button" @onclick="() => chair.PhotoPath = null">Foto entfernen</button>
+                    }
+                </fieldset>
+            }
+
             <div class="admin-section-toolbar">
                 <div>
                     <label class="form-label">Seiteninhalt</label>
                     <div class="form-text">
-                        Abschnitte lassen sich ergänzen und verschieben. Bilder können neben, über oder unter dem Text stehen; auf dem Handy bleiben sie ohne Überlappung lesbar.
+                        Kombiniere Text mit einer Komponente oder lasse den Text leer. Karten ohne Text stehen in Gruppen von bis zu drei Karten pro Reihe.
+                        @if (currentPage.Slug == "aktionen")
+                        {
+                            <p>Die Karten der Unterseiten übernehmen automatisch Bild, Titel und Link. Hier kannst du sie einzeln anpassen oder ausblenden.</p>
+                        }
                     </div>
                 </div>
                 <div class="button-row compact">
                     <button class="btn btn-outline-primary" type="button" @onclick="AddTextCard">Abschnitt hinzufügen</button>
-                    @if (CanEditImages)
+                    @if (CanEditComponents)
                     {
-                        <button class="btn btn-outline-primary" type="button" @onclick="AddImageCard">Bildabschnitt hinzufügen</button>
-                    }
-                    @if (CanEditTables)
-                    {
+                        <button class="btn btn-outline-primary" type="button" @onclick="() => AddComponent(ComponentKind.Image)">Bild einfügen</button>
+                        <button class="btn btn-outline-primary" type="button" @onclick="() => AddComponent(ComponentKind.Card)">Karte einfügen</button>
                         @if (tables.Count > 0)
                         {
-                            <button class="btn btn-outline-primary" type="button" @onclick="AddTable">Tabelle einfügen</button>
+                            <button class="btn btn-outline-primary" type="button" @onclick="() => AddComponent(ComponentKind.Table)">Diagramm einfügen</button>
                         }
                         else
                         {
-                            <a class="btn btn-outline-primary" href="/admin/tables">Erste Tabelle erstellen</a>
+                            <a class="btn btn-outline-primary" href="/admin/charts" target="_blank" rel="noopener">Erstes Diagramm erstellen</a>
+                            <button class="btn btn-link btn-sm" type="button" disabled="@busy" @onclick="RefreshCharts">Diagramme aktualisieren</button>
                         }
                     }
                 </div>
             </div>
 
+            <datalist id="page-links">
+                @foreach (var target in pages.Where(p => p.IsActive && p.Id != currentPage.Id))
+                {
+                    <option value="@PageRoutes.Url(target)">@GetPageLabel(target)</option>
+                }
+            </datalist>
             <div class="admin-text-card-list">
                 @for (var index = 0; index < contentBlocks.Count; index++)
                 {
                     var cardIndex = index;
                     var card = contentBlocks[cardIndex];
+                    var child = card.ActionPageId is int id ? actionPages.GetValueOrDefault(id) : null;
 
                     <article class="admin-text-card-editor" @key="card">
                         <div class="admin-text-card-editor__header">
-                            <strong>@(card.TableId.HasValue ? "Tabelle" : card.ImageOnly ? "Bildabschnitt" : "Textabschnitt") @(cardIndex + 1)</strong>
+                            <strong>@(cardIndex + 1). @card.Label @(child?.IsActive == false ? "(Unterseite inaktiv)" : "")</strong>
                             <div class="button-row compact">
                                 <button class="btn btn-outline-secondary btn-sm"
                                         type="button"
@@ -130,68 +176,120 @@
                                         @onclick="() => MoveContentBlock(cardIndex, 1)">
                                     Runter
                                 </button>
-                                <button class="btn btn-outline-secondary btn-sm"
-                                        type="button"
-                                        disabled="@(contentBlocks.Count == 1 && !card.TableId.HasValue)"
-                                        @onclick="() => RemoveContentBlock(cardIndex)">
-                                    Entfernen
-                                </button>
+                                @if (child is not null)
+                                {
+                                    <button class="btn btn-outline-secondary btn-sm" type="button" @onclick="() => card.CardHidden = !card.CardHidden">
+                                        @(card.CardHidden ? "Einblenden" : "Ausblenden")
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-outline-secondary btn-sm" type="button" disabled="@isUploadingImage"
+                                            @onclick="() => RemoveContentBlock(cardIndex)">Entfernen</button>
+                                }
                             </div>
                         </div>
 
-                        @if (card.TableId.HasValue)
+                        @if (card.CardHidden)
                         {
-                            <label class="form-label" for="table-@cardIndex">Gespeicherte Tabelle</label>
-                            <select class="form-select" id="table-@cardIndex" @bind="card.TableId">
-                                @if (!tables.ContainsKey(card.TableId.Value))
-                                {
-                                    <option value="@card.TableId">Tabelle nicht verfügbar</option>
-                                }
-                                @foreach (var table in tables.OrderBy(t => t.Value.Name))
-                                {
-                                    <option value="@table.Key">@table.Value.Name</option>
-                                }
-                            </select>
-                            <a href="/admin/tables" target="_blank" rel="noopener">Tabellen verwalten</a>
+                            <small>@child?.Title · ausgeblendet</small>
                         }
-                        else if (!card.ImageOnly)
+                        else
                         {
-                        <label class="form-label">Unterüberschrift</label>
-                        <InputText class="form-control" @bind-Value="card.Heading" placeholder="z. B. Was macht uns aus?" />
-
-                        <label class="form-label">Text</label>
-                        <InputTextArea class="form-control textarea-md" @bind-Value="card.Text" />
-                        }
-
-                        @if (!card.TableId.HasValue && (CanEditImages || !string.IsNullOrWhiteSpace(card.ImagePath)))
-                        {
-                            <fieldset class="page-image-editor" disabled="@isUploadingImage">
-                                <legend>Bild für diesen Abschnitt</legend>
-                                <label class="form-label">@(string.IsNullOrWhiteSpace(card.ImagePath) ? "Bild hochladen" : "Bild ersetzen")</label>
-                                <InputFile OnChange="e => UploadSectionImage(e, card)" accept="image/jpeg,image/png,image/webp,image/gif" />
-                                <p class="form-text">JPG, PNG, WEBP oder GIF, bis 10 MB. Das Bild wird zusammen mit der Seite veröffentlicht.</p>
-                                @if (!string.IsNullOrWhiteSpace(card.ImagePath))
+                            @if (child is not null)
+                            {
+                                <button class="btn btn-outline-primary edit-action" type="button" aria-expanded="@(!card.Collapsed ? "true" : "false")"
+                                        @onclick="() => card.Collapsed = !card.Collapsed">
+                                    @if ((card.ImagePath ?? child.Cover) is { } thumb)
+                                    {
+                                        <img src="@thumb" alt="" />
+                                    }
+                                    else
+                                    {
+                                        <ActionIllustration Slug="@child.Slug" />
+                                    }
+                                    <span>@(string.IsNullOrWhiteSpace(card.ImageCaption) ? child.Title : card.ImageCaption)</span>
+                                    <span>@(card.Collapsed ? "Bearbeiten" : "Zuklappen")</span>
+                                </button>
+                            }
+                            <div hidden="@(child is not null && card.Collapsed)" class="component-fields">
+                                @if (child is null && CanEditComponents)
                                 {
-                                    <img class="page-image-editor__thumbnail" src="@card.ImagePath" alt="Bildvorschau" />
-                                    <label class="form-label">Bildbreite: @card.ImageWidth %</label>
-                                    <input class="form-range" type="range" min="10" max="100" step="5" @bind="card.ImageWidth" @bind:event="oninput" aria-label="Bildbreite in Prozent" />
-                                    <label class="form-label">Position</label>
-                                    <InputSelect class="form-select" @bind-Value="card.ImagePlacement">
-                                        <option value="above">Über dem Text / mittig</option>
-                                        @if (!card.ImageOnly)
+                                    <label class="form-label" for="component-@cardIndex">Komponente</label>
+                                    <select class="form-select" id="component-@cardIndex" disabled="@isUploadingImage"
+                                            @bind="card.Kind" @bind:after="() => SetDefaultTable(card)">
+                                        <option value="Text">Keine (nur Text)</option>
+                                        <option value="Image">Bild</option>
+                                        <option value="Card">Karte</option>
+                                        <option value="Table" disabled="@(tables.Count == 0)">Diagramm</option>
+                                    </select>
+                                }
+                                @if (card.Kind == ComponentKind.Table)
+                                {
+                                    <label class="form-label" for="table-@cardIndex">Gespeichertes Diagramm</label>
+                                    <select class="form-select" id="table-@cardIndex" @bind="card.TableId">
+                                        @if (!tables.ContainsKey(card.TableId ?? 0))
                                         {
+                                            <option value="@card.TableId">Diagramm nicht verfügbar</option>
+                                        }
+                                        @foreach (var table in tables.OrderBy(t => t.Value.Name))
+                                        {
+                                            <option value="@table.Key">@table.Value.Name @(!table.Value.ChartType.HasValue ? "(bisherige Tabelle)" : "")</option>
+                                        }
+                                    </select>
+                                    <a href="/admin/charts" target="_blank" rel="noopener">Diagramme verwalten</a>
+                                    <button class="btn btn-link btn-sm" type="button" disabled="@busy" @onclick="RefreshCharts">Diagramme aktualisieren</button>
+                                }
+                                @if (card.Kind is ComponentKind.Image or ComponentKind.Card)
+                                {
+                                    <fieldset class="page-image-editor" disabled="@isUploadingImage">
+                                        <legend>@(card.Kind == ComponentKind.Card ? "Kartenbild" : "Bild für diesen Abschnitt")</legend>
+                                        @if (child is null && card.ImagePath is { } previewPath)
+                                        {
+                                            <img class="page-image-editor__thumbnail" src="@previewPath" alt="Bildvorschau" />
+                                        }
+                                        <label class="form-label" for="upload-@cardIndex">@(card.ImagePath is null ? "Bild hochladen" : "Bild ersetzen")</label>
+                                        <InputFile id="@($"upload-{cardIndex}")" OnChange="e => UploadImage(e, path => card.ImagePath = path)" accept="image/jpeg,image/png,image/webp,image/gif" />
+                                        <p class="form-text">JPG, PNG, WEBP oder GIF bis 10 MB.</p>
+                                        @if (card.ImagePath is not null)
+                                        {
+                                            <button class="btn btn-outline-secondary btn-sm" type="button" @onclick="() => card.ImagePath = null">@(child is null ? "Bild entfernen" : "Automatisches Bild verwenden")</button>
+                                        }
+                                        <label class="form-label" for="alt-@cardIndex">Alternativtext (optional)</label>
+                                        <InputText id="@($"alt-{cardIndex}")" class="form-control" @bind-Value="card.ImageAlt" />
+                                        <label class="form-label" for="caption-@cardIndex">@(card.Kind == ComponentKind.Card ? "Unterschrift" : "Bildunterschrift (optional)")</label>
+                                        <input id="caption-@cardIndex" class="form-control" @bind="card.ImageCaption" placeholder="@child?.Title" />
+                                        @if (card.Kind == ComponentKind.Card)
+                                        {
+                                            <label class="form-label" for="link-@cardIndex">Link</label>
+                                            <input id="link-@cardIndex" class="form-control" list="page-links" @bind="card.CardUrl" placeholder="@(child?.Url ?? "/kontakt oder https://…")" />
+                                            <small class="form-text">Seite auswählen oder Adresse eingeben. @(child is null ? "" : "Leere Felder übernehmen Titel und Link der Unterseite.")</small>
+                                        }
+                                    </fieldset>
+                                }
+                                <details open="@(card.Kind == ComponentKind.Text || card.HasText)">
+                                    <summary>@(card.Kind == ComponentKind.Text ? "Text" : "Text hinzufügen und Position wählen")</summary>
+                                    <label class="form-label" for="heading-@cardIndex">Unterüberschrift</label>
+                                    <InputText id="@($"heading-{cardIndex}")" class="form-control" @bind-Value="card.Heading" placeholder="z. B. Was macht uns aus?" />
+                                    <label class="form-label" for="text-@cardIndex">Text</label>
+                                    <InputTextArea id="@($"text-{cardIndex}")" class="form-control textarea-md" @bind-Value="card.Text" />
+                                    @if (card.Kind != ComponentKind.Text)
+                                    {
+                                        <label class="form-label" for="position-@cardIndex">Position der Komponente</label>
+                                        <select id="position-@cardIndex" class="form-select" @bind="card.ImagePlacement">
+                                            <option value="above">Über dem Text / mittig</option>
                                             <option value="left">Links neben dem Text</option>
                                             <option value="right">Rechts neben dem Text</option>
                                             <option value="below">Unter dem Text</option>
-                                        }
-                                    </InputSelect>
-                                    <label class="form-label">Bildbeschreibung (Alternativtext)</label>
-                                    <InputText class="form-control" @bind-Value="card.ImageAlt" />
-                                    <label class="form-label">Bildunterschrift (optional)</label>
-                                    <InputText class="form-control" @bind-Value="card.ImageCaption" />
-                                    <button class="btn btn-outline-secondary btn-sm" type="button" @onclick="() => card.ImagePath = null">Bild aus Abschnitt entfernen</button>
+                                        </select>
+                                    }
+                                </details>
+                                @if (card.Kind == ComponentKind.Image || (card.Kind != ComponentKind.Text && card.HasText))
+                                {
+                                    <label class="form-label" for="width-@cardIndex">Breite der Komponente (@card.ImageWidth %)</label>
+                                    <input id="width-@cardIndex" class="form-range" type="range" min="@(card.Kind == ComponentKind.Image ? 10 : 30)" max="100" step="5" @bind="card.ImageWidth" @bind:event="oninput" />
                                 }
-                            </fieldset>
+                            </div>
                         }
                     </article>
                 }
@@ -220,6 +318,10 @@
                 }
             }
 
+            @if (!string.IsNullOrWhiteSpace(message))
+            {
+                <div class="alert @messageClass">@message</div>
+            }
             <div class="button-row">
                 <button class="btn btn-primary" type="button" @onclick="SavePage" disabled="@(busy || isUploadingImage)">@(isUploadingImage ? "Bild wird hochgeladen …" : "Speichern")</button>
                 @if (currentPage.Slug != "startseite")
@@ -279,7 +381,7 @@
             @foreach (var contentPageItem in pages)
             {
                 <tr>
-                    <td>@GetPageLabel(contentPageItem)</td>
+                    <td><a href="@PageRoutes.Url(contentPageItem)" target="_blank" rel="noopener noreferrer">@GetPageLabel(contentPageItem)</a></td>
                     <td>
                         <span class="badge @(contentPageItem.IsActive ? "bg-success" : "bg-secondary")">@(contentPageItem.IsActive ? "Aktiv" : "Inaktiv")</span>
                         @if (contentPageItem.Parent is { IsActive: false }) { <small>Hauptseite inaktiv</small> }
@@ -323,9 +425,13 @@
 </section>
 
 @code {
+    [SupplyParameterFromQuery(Name = "edit")] private int? EditId { get; set; }
+    private int? lastEditId;
     private List<ContentPage> pages = [];
     private List<GalleryGroup> groups = [];
     private ContentPage currentPage = new();
+    private ChairContact savedChair = new();
+    private ChairContact chair = new();
     private List<EditableContentBlock> contentBlocks = [new()];
     private string message = "";
     private string messageClass = "alert-info";
@@ -333,8 +439,8 @@
     private int selectedPageId;
     private int selectedGroupId;
     private bool isUploadingImage;
-    private bool CanEditImages => currentPage.Id > 0 && PageRoutes.Url(currentPage).StartsWith("/seite/", StringComparison.Ordinal);
-    private bool CanEditTables => SafeUrls.HttpOrNull(currentPage.ExternalUrl) is null && currentPage.Slug != "mannschaften-cms";
+    private bool CanEditComponents => currentPage.Id > 0 && SafeUrls.HttpOrNull(currentPage.ExternalUrl) is null && currentPage.Slug != "mannschaften-cms";
+    private Dictionary<int, ActionCard> actionPages = [];
     private Dictionary<int, PageTable> tables = [];
     private string newTitle = "";
     private int? newParentId;
@@ -369,6 +475,7 @@
         var active = !page.IsActive;
         await ContentPageService.SetActiveAsync(page.Id, active);
         if (currentPage.Id == page.Id) currentPage.IsActive = active;
+        if (currentPage.Parent?.Id == page.Id) currentPage.Parent.IsActive = active;
         SetMessage(active ? "Seite aktiviert." : "Seite deaktiviert.", "alert-success");
     });
 
@@ -390,11 +497,23 @@
         await LoadData();
     }
 
+    protected override void OnParametersSet()
+    {
+        if (EditId == lastEditId) return;
+        lastEditId = EditId;
+        selectedEditPageId = EditId ?? 0;
+        LoadSelectedPage();
+    }
+
     private async Task LoadData()
     {
         pages = await ContentPageService.GetAllAsync();
+        savedChair = await ContentPageService.GetChairContactAsync();
         groups = await GalleryService.GetGroupsAsync();
         tables = await PageTables.LoadAsync();
+        actionPages = pages.FirstOrDefault(p => p.Slug == "aktionen") is { } parent
+            ? (await ContentPageService.GetActionCardsAsync(parent.Id, includeDrafts: true)).ToDictionary(c => c.PageId)
+            : [];
     }
 
     private void LoadSelectedPage()
@@ -420,15 +539,17 @@
             return;
         }
 
-        currentPage.Content = SerializeContentBlocks();
-        await ContentPageService.UpdateContentAsync(currentPage, publish);
+        currentPage.Content = CmsContentParser.Serialize(BuildContentBlocks());
+        await ContentPageService.UpdateContentAsync(currentPage, publish, currentPage.Slug == "kontakt" ? chair : null);
         if (publish) currentPage.IsActive = true;
         SetMessage(publish ? "Seite gespeichert und aktiviert." : "Seiteninhalt wurde gespeichert.", "alert-success");
     });
 
     private void EditPage(ContentPage page)
     {
+        message = "";
         selectedEditPageId = page.Id;
+        chair = page.Slug == "kontakt" ? savedChair with { } : new();
         currentPage = new ContentPage
         {
             Id = page.Id,
@@ -445,7 +566,8 @@
             MapEmbedUrl = page.MapEmbedUrl
         };
 
-        contentBlocks = ParseContentBlocks(page.Content);
+        var blocks = CmsContentParser.Parse(page.Content);
+        contentBlocks = ParseContentBlocks(page.Slug == "aktionen" ? ActionCard.IncludeChildren(blocks, actionPages) : blocks);
     }
 
     private void AddTextCard()
@@ -453,23 +575,34 @@
         contentBlocks.Add(new EditableContentBlock());
     }
 
-    private void AddImageCard() => contentBlocks.Add(new EditableContentBlock { ImageOnly = true });
-
-    private void AddTable()
+    private void AddComponent(ComponentKind kind)
     {
-        if (tables.Count > 0)
-            contentBlocks.Add(new EditableContentBlock { TableId = tables.MinBy(t => t.Value.Name).Key });
+        var block = new EditableContentBlock { Kind = kind };
+        SetDefaultTable(block);
+        contentBlocks.Add(block);
     }
 
-    private async Task UploadSectionImage(InputFileChangeEventArgs args, EditableContentBlock card)
+    private async Task RefreshCharts()
+    {
+        tables = await PageTables.LoadAsync();
+        SetMessage(tables.Count == 0 ? "Noch keine Diagramme gespeichert." : "Diagramme aktualisiert.", "alert-info");
+    }
+
+    private void SetDefaultTable(EditableContentBlock block)
+    {
+        if (block.Kind == ComponentKind.Table && tables.Count > 0)
+            block.TableId ??= tables.MinBy(t => t.Value.Name).Key;
+    }
+
+    private async Task UploadImage(InputFileChangeEventArgs args, Action<string> setPath)
     {
         if (isUploadingImage) return;
         isUploadingImage = true;
         try
         {
             var path = await FileUploadService.SaveAsync(args.File, "pages", UploadFileKind.Image, 10 * 1024 * 1024);
-            card.ImagePath = path;
-            SetMessage("Bild hochgeladen. Größe und Position einstellen und anschließend die Seite speichern.", "alert-success");
+            setPath(path);
+            SetMessage("Bild hochgeladen. Bitte anschließend die Seite speichern.", "alert-success");
         }
         catch (InvalidOperationException ex) { SetMessage(ex.Message, "alert-warning"); }
         catch (IOException) { SetMessage("Das Bild konnte nicht gespeichert werden. Bitte erneut versuchen.", "alert-danger"); }
@@ -495,20 +628,27 @@
         (contentBlocks[index], contentBlocks[newIndex]) = (contentBlocks[newIndex], contentBlocks[index]);
     }
 
-    private string SerializeContentBlocks()
+    private IReadOnlyList<CmsContentBlock> PreviewBlocks()
     {
-        return CmsContentParser.Serialize(BuildContentBlocks());
+        var blocks = BuildContentBlocks().Where(b => b.HasComponent || !string.IsNullOrWhiteSpace(b.Text) || !string.IsNullOrWhiteSpace(b.Heading));
+        if (currentPage.Slug == "aktionen") blocks = ActionCard.ForDisplay(blocks, actionPages);
+        if (currentPage.Slug is "startseite" or "mannschaftsuebersicht") blocks = blocks.Where(b => b.HasComponent);
+        return blocks.ToList();
     }
 
-    private IReadOnlyList<CmsContentBlock> BuildContentBlocks() => contentBlocks
-        .Select(card => new CmsContentBlock(card.Heading, card.Text, card.ImagePath,
-            card.ImagePlacement, card.ImageWidth, card.ImageAlt, card.ImageCaption, !card.ImageOnly, card.TableId)).ToList();
+    private IEnumerable<CmsContentBlock> BuildContentBlocks() => contentBlocks.Select(card => card.ToBlock());
 
-    private static List<EditableContentBlock> ParseContentBlocks(string content)
+    private static List<EditableContentBlock> ParseContentBlocks(IEnumerable<CmsContentBlock> content)
     {
-        var blocks = CmsContentParser.Parse(content)
+        var blocks = content
             .Select(block => new EditableContentBlock
             {
+                Kind = block.IsCard ? ComponentKind.Card : block.TableId.HasValue ? ComponentKind.Table
+                    : block.HasImage ? ComponentKind.Image : ComponentKind.Text,
+                ActionPageId = block.ActionPageId,
+                Collapsed = block.ActionPageId.HasValue,
+                CardHidden = block.CardHidden,
+                CardUrl = block.CardUrl ?? "",
                 Heading = block.Heading ?? "",
                 TableId = block.TableId,
                 Text = block.IsImage ? "" : block.Text,
@@ -516,8 +656,7 @@
                 ImageWidth = block.ImageWidth,
                 ImagePlacement = block.ImagePlacement,
                 ImageAlt = block.ImageAlt ?? "",
-                ImageCaption = block.ImageCaption ?? (block.IsImage ? block.Text : ""),
-                ImageOnly = block.IsImage
+                ImageCaption = block.ImageCaption ?? (block.IsImage ? block.Text : "")
             })
             .ToList();
 
@@ -557,8 +696,20 @@
 
     private static string PageTitle(ContentPage page) => page.Slug == "mannschaften-cms" ? "Spielbetrieb" : page.Title;
 
+    private enum ComponentKind { Text, Image, Card, Table }
+
     private sealed class EditableContentBlock
     {
+        public ComponentKind Kind { get; set; }
+        public string Label => Kind switch
+        {
+            ComponentKind.Card => "Karte", ComponentKind.Table => "Diagramm",
+            ComponentKind.Image => "Bild", _ => "Textabschnitt"
+        };
+        public int? ActionPageId { get; set; }
+        public bool CardHidden { get; set; }
+        public bool Collapsed { get; set; }
+        public string CardUrl { get; set; } = "";
         public int? TableId { get; set; }
         public string Heading { get; set; } = "";
         public string Text { get; set; } = "";
@@ -567,6 +718,15 @@
         public string ImagePlacement { get; set; } = "above";
         public string ImageAlt { get; set; } = "";
         public string ImageCaption { get; set; } = "";
-        public bool ImageOnly { get; set; }
+        public bool HasText => !string.IsNullOrWhiteSpace(Heading) || !string.IsNullOrWhiteSpace(Text);
+
+        public CmsContentBlock ToBlock()
+        {
+            var image = Kind is ComponentKind.Image or ComponentKind.Card;
+            return new CmsContentBlock(Heading, Text, image ? ImagePath : null, ImagePlacement, ImageWidth,
+                image ? ImageAlt : null, image ? ImageCaption.Trim() : null, image && HasText,
+                Kind == ComponentKind.Table ? TableId : null, Kind == ComponentKind.Card ? CardUrl.Trim() : null,
+                ActionPageId, CardHidden);
+        }
     }
 }

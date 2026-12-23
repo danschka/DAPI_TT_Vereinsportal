@@ -3,7 +3,10 @@
 @rendermode InteractiveServer
 @implements IDisposable
 
-@inject ContentPageService ContentPageService
+@inject IServiceScopeFactory ScopeFactory
+@inject AuthenticationStateProvider Authentication
+@inject PageNavigationChanges NavigationChanges
+@inject ILogger<NavMenu> Logger
 @inject NewsArchiveService NewsArchiveService
 
 <header class="club-header">
@@ -28,7 +31,7 @@
                             <p class="club-search__result-heading">Suchergebnisse</p>
                             @foreach (var post in SearchResults)
                             {
-                                <a href="@($"/news/{post.Id}")" onclick="closeClubNavigation()">
+                                <a href="@($"/news/{post.Id}")">
                                     @if (!string.IsNullOrWhiteSpace(post.ImagePath)) { <img src="@post.ImagePath" alt="" /> }
                                     <span><small>@post.CreatedAt.ToString("dd.MM.yyyy") · Vereinsnews</small><strong>@post.Title</strong></span>
                                 </a>
@@ -39,7 +42,7 @@
                     }
                 </div>
             </details>
-            @if (showJoin) { <a class="club-join" href="/mitglied-werden">Mitglied werden</a> }
+            @if (join is not null) { <a class="club-join" href="/mitglied-werden">Mitglied werden @InactiveLabel(join)</a> }
             <a class="club-login" href="/mitglieder/login">Mitglied Login</a>
             <AuthorizeView>
                 <Authorized>
@@ -62,19 +65,19 @@
 
     <nav id="club-navigation" class="club-nav" aria-label="Hauptnavigation">
         <div class="club-nav__inner">
-            <a class="club-nav__compact-brand" href="/" aria-label="TSV 1883 Bogen Tischtennis – Startseite" onclick="closeClubNavigation()">
+            <a class="club-nav__compact-brand" href="/" aria-label="TSV 1883 Bogen Tischtennis – Startseite">
                 <img src="/vereinslogo.png" alt="" />
             </a>
             @foreach (var item in navigation)
             {
-                <div class="club-nav__item">
+                <div class="club-nav__item" @key="item.Slug">
                     @if (item.External)
                     {
-                        <a class="club-nav__link" href="@item.Url" title="@item.Title" target="_blank" rel="noopener noreferrer" onclick="closeClubNavigation()"><span>@item.Title</span></a>
+                        <a class="club-nav__link" href="@item.Url" title="@item.Title" target="_blank" rel="noopener noreferrer"><span>@item.Title</span>@InactiveLabel(item)</a>
                     }
                     else
                     {
-                        <NavLink class="club-nav__link" href="@item.Url" title="@item.Title" Match="NavLinkMatch.Prefix" onclick="closeClubNavigation()"><span>@item.Title</span></NavLink>
+                        <NavLink class="club-nav__link" href="@item.Url" title="@item.Title" Match="NavLinkMatch.Prefix"><span>@item.Title</span>@InactiveLabel(item)</NavLink>
                     }
 
                     @if (item.Children.Count > 0)
@@ -82,18 +85,41 @@
                         <div class="club-nav__dropdown">
                             @foreach (var child in item.Children)
                             {
-                                <a href="@child.Url" target="@(child.External ? "_blank" : null)" rel="@(child.External ? "noopener noreferrer" : null)" onclick="closeClubNavigation()">@child.Title</a>
+                                <a href="@child.Url" target="@(child.External ? "_blank" : null)" rel="@(child.External ? "noopener noreferrer" : null)">@child.Title@InactiveLabel(child)</a>
                             }
                         </div>
                     }
                 </div>
             }
+            @if (adminPages.Count > 0)
+            {
+                <div class="club-nav__item page-directory">
+                    <a class="club-nav__link directory-desktop" href="/admin/pages"><span>Seiten</span></a>
+                    <button class="btn club-nav__link directory-mobile" type="button" aria-expanded="@(directoryOpen ? "true" : "false")"
+                            aria-controls="page-directory" @onclick="() => directoryOpen = !directoryOpen">Alle Seiten @(directoryOpen ? "−" : "+")</button>
+                    <div class="club-nav__dropdown @(directoryOpen ? "directory-open" : "")" id="page-directory" aria-label="Alle Seiten">
+                        @foreach (var page in adminPages)
+                        {
+                            <div class="directory-row @(page.ParentId.HasValue ? "directory-child" : "")" @key="page.Id">
+                                <a href="@PageRoutes.Url(page)" target="@(SafeUrls.HttpOrNull(page.ExternalUrl) is null ? null : "_blank")" rel="noopener noreferrer">
+                                    @(page.Slug == "mannschaften-cms" ? "Spielbetrieb" : page.Title)
+                                    @if (!PageRoutes.IsPublic(page))
+                                    {
+                                        <small class="page-inactive">@(page.IsActive ? "Hauptseite inaktiv" : "Inaktiv")</small>
+                                    }
+                                </a>
+                                <a class="directory-edit" href="@PageRoutes.EditorUrl(page)" aria-label="@($"{page.Title} bearbeiten")">Bearbeiten</a>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
             <div class="club-nav__mobile-actions">
-                @if (showJoin) { <a href="/mitglied-werden" onclick="closeClubNavigation()">Mitglied werden</a> }
-                <a href="/mitglieder/login" onclick="closeClubNavigation()">Mitglied Login</a>
+                @if (join is not null) { <a href="/mitglied-werden">Mitglied werden @InactiveLabel(join)</a> }
+                <a href="/mitglieder/login">Mitglied Login</a>
                 <AuthorizeView>
                     <Authorized>
-                        <a href="/admin" onclick="closeClubNavigation()">Admin</a>
+                        <a href="/admin">Admin</a>
                         <div class="mobile-account">
                             <form method="post" action="/admin/auth/logout">
                                 <AntiforgeryToken />
@@ -103,7 +129,7 @@
                         </div>
                     </Authorized>
                     <NotAuthorized>
-                        <a href="/admin/login" onclick="closeClubNavigation()">Admin Login</a>
+                        <a href="/admin/login">Admin Login</a>
                         <div class="mobile-account"><InstagramLink /></div>
                     </NotAuthorized>
                 </AuthorizeView>
@@ -145,14 +171,53 @@
         }
     }
 
-    public void Dispose() => searchCancellation?.Cancel();
+    private List<ContentPage> adminPages = [];
+    private bool directoryOpen;
+    private NavigationItem? join;
+    private int loadVersion;
+    private bool disposed;
+
+    public void Dispose()
+    {
+        disposed = true;
+        NavigationChanges.Changed -= OnNavigationChanged;
+        searchCancellation?.Cancel();
+    }
+
+    private void OnNavigationChanged() => _ = InvokeAsync(async () =>
+    {
+        if (disposed) return;
+        try
+        {
+            await LoadNavigationAsync();
+            if (!disposed) StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            if (!disposed) Logger.LogError(ex, "Navigation konnte nicht aktualisiert werden.");
+        }
+    });
 
     protected override async Task OnInitializedAsync()
     {
-        var pages = await ContentPageService.GetNavigationAsync();
+        if (RendererInfo.IsInteractive) NavigationChanges.Changed += OnNavigationChanged;
+        await LoadNavigationAsync();
+    }
+
+    private async Task LoadNavigationAsync()
+    {
+        var version = ++loadVersion;
+        var viewer = (await Authentication.GetAuthenticationStateAsync()).User;
+        var canPreview = PageRoutes.CanPreview(viewer);
+        // A notification may arrive while another component is using the circuit's database context.
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var pages = await scope.ServiceProvider.GetRequiredService<ContentPageService>().GetNavigationAsync(viewer);
+        if (disposed || version != loadVersion) return;
+        adminPages = canPreview ? pages.SelectMany(p => p.Children.Prepend(p)).ToList() : [];
         var bySlug = pages.ToDictionary(x => x.Slug);
-        showJoin = bySlug.TryGetValue("mitgliedschaft", out var membership)
-            && membership.Children.Any(x => x.Slug == "aufnahmeerklaerung");
+        var membership = bySlug.GetValueOrDefault("mitgliedschaft");
+        join = membership?.Children.FirstOrDefault(x => x.Slug == "aufnahmeerklaerung") is { } application
+            ? new("Mitglied werden", "/mitglied-werden", Inactive: !PageRoutes.IsPublic(application)) : null;
         var ordered = PageRoutes.MenuOrder.Where(bySlug.ContainsKey).Select(slug => bySlug[slug]);
         var extra = pages.Where(x => PageRoutes.IsMenuParent(x) && !PageRoutes.MenuOrder.Contains(x.Slug));
 
@@ -161,29 +226,32 @@
         {
             if (page.Slug == "mannschaften-cms")
             {
-                var links = CompetitionLinks.For(page.Children);
-                var menu = links.Select(x => new NavigationItem(x.Title, x.Url, x.External)).ToList();
+                var links = CompetitionLinks.For(page.Children, canPreview);
+                var menu = links.Select(x => new NavigationItem(x.Title, x.Url, x.External, Inactive: x.Inactive)).ToList();
                 menu.AddRange(page.Children.Where(x => !CompetitionLinks.IsStandard(x.Slug)).Select(ToLink));
-                navigation.Add(new("Spielbetrieb", links[0].Url, links[0].External, menu));
+                navigation.Add(new("Spielbetrieb", links[0].Url, links[0].External, menu, !page.IsActive, page.Slug));
                 continue;
             }
             var children = page.Slug == "aktionen" ? new List<NavigationItem>() : page.Children.Select(ToLink).ToList();
             if (page.Slug == "ueber-uns")
             {
                 if (membership is not null) children.Add(ToLink(membership));
-                if (showJoin) children.Add(new("Mitglied werden", "/mitglied-werden"));
                 if (bySlug.TryGetValue("kontakt", out var contact)) children.Add(ToLink(contact));
             }
             navigation.Add(ToLink(page) with { ChildItems = children });
         }
     }
 
-    private bool showJoin;
+    private static RenderFragment InactiveLabel(NavigationItem item) => @<text>
+        @if (item.Inactive) { <small class="page-inactive">Inaktiv</small> }
+    </text>;
 
     private static NavigationItem ToLink(ContentPage page) =>
-        new(page.Title, PageRoutes.Url(page), SafeUrls.HttpOrNull(page.ExternalUrl) is not null);
+        new(page.Title, PageRoutes.Url(page), SafeUrls.HttpOrNull(page.ExternalUrl) is not null,
+            Inactive: !PageRoutes.IsPublic(page), Slug: page.Slug);
 
-    private sealed record NavigationItem(string Title, string Url, bool External = false, List<NavigationItem>? ChildItems = null)
+    private sealed record NavigationItem(string Title, string Url, bool External = false, List<NavigationItem>? ChildItems = null,
+        bool Inactive = false, string? Slug = null)
     {
         public List<NavigationItem> Children => ChildItems ?? [];
     }

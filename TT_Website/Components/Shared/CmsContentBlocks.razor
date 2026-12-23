@@ -4,31 +4,36 @@
 @inject PageTableService PageTables
 
 <section class="cms-section-list">
-    @foreach (var block in Blocks)
+    @for (var index = 0; index < Blocks.Count; index++)
     {
-        @if (block.TableId is int id)
+        var block = Blocks[index];
+        @if (block.StandaloneCard)
         {
-            @if (tables.TryGetValue(id, out var table))
-            {
-                <DataTableCard Title="@table.Name" Rows="@table.Rows" />
-            }
+            var cards = new List<CmsContentBlock> { block };
+            while (index + 1 < Blocks.Count && Blocks[index + 1].StandaloneCard)
+                cards.Add(Blocks[++index]);
+            <ActionCards Cards="cards" Preview="@(PreviewTables is not null)" />
             continue;
         }
-        var imagePath = WebFilePathValidator.GetExistingPath(Environment, block.ImagePath);
+        @if (block.TableId is int id && string.IsNullOrWhiteSpace(block.Text) && string.IsNullOrWhiteSpace(block.Heading))
+        {
+            @Table(id)
+            continue;
+        }
         var placement = CmsContentParser.NormalizePlacement(block.ImagePlacement);
         <article class="content-card cms-text-card cms-flow cms-flow--@placement" style="--image-width:@(Math.Clamp(block.ImageWidth, 10, 100))%">
-            @if (imagePath is not null && placement != "below")
+            @if (block.HasComponent && placement != "below")
             {
-                @Image(block, imagePath)
+                @ComponentContent(block)
             }
             @if (!block.IsImage)
             {
                 @if (!string.IsNullOrWhiteSpace(block.Heading)) { <h2 class="cms-text-card__question">@block.Heading</h2> }
-                @if (!string.IsNullOrWhiteSpace(block.Text)) { <p>@block.Text</p> }
+                @if (!string.IsNullOrWhiteSpace(block.Text)) { <SectionText Text="@block.Text" /> }
             }
-            @if (imagePath is not null && placement == "below")
+            @if (block.HasComponent && placement == "below")
             {
-                @Image(block, imagePath)
+                @ComponentContent(block)
             }
         </article>
     }
@@ -45,11 +50,38 @@
         tables = PreviewTables ?? (ids.Length > 0 ? await PageTables.LoadAsync(ids) : []);
     }
 
-    private RenderFragment Image(CmsContentBlock block, string path) => @<figure class="cms-flow__image">
-        <img src="@path" alt="@(block.ImageAlt ?? "")" loading="lazy" />
-        @if (!string.IsNullOrWhiteSpace(block.ImageCaption ?? (block.IsImage ? block.Text : null)))
+    private RenderFragment Table(int id) => @<text>
+        @if (tables.TryGetValue(id, out var table))
         {
-            <figcaption>@(block.ImageCaption ?? block.Text)</figcaption>
+            @if (table.ChartType.HasValue)
+            {
+                <PageChart Title="@table.Name" Data="ChartData.Create(table)" />
+            }
+            else
+            {
+                <DataTableCard Title="@table.Name" Rows="@table.Rows" />
+            }
         }
-    </figure>;
+    </text>;
+
+    private RenderFragment ComponentContent(CmsContentBlock block) => @<text>
+        @if (block.IsCard)
+        {
+            <div class="cms-flow__image"><ActionCards Cards="@(new[] { block })" Inline="true" Preview="@(PreviewTables is not null)" /></div>
+        }
+        else if (block.TableId is int id)
+        {
+            <div class="cms-flow__image">@Table(id)</div>
+        }
+        else if (WebFilePathValidator.GetExistingPath(Environment, block.ImagePath) is { } path)
+        {
+            <figure class="cms-flow__image">
+                <img src="@path" alt="@(block.ImageAlt ?? "")" loading="lazy" />
+                @if (!string.IsNullOrWhiteSpace(block.ImageCaption ?? (block.IsImage ? block.Text : null)))
+                {
+                    <figcaption>@(block.ImageCaption ?? block.Text)</figcaption>
+                }
+            </figure>
+        }
+    </text>;
 }

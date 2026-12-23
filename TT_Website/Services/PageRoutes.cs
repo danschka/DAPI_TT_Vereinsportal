@@ -1,9 +1,17 @@
 using TT_Website.Models;
+using System.Security.Claims;
 
 namespace TT_Website.Services;
 
 public static class PageRoutes
 {
+    public static bool CanPreview(ClaimsPrincipal? viewer) =>
+        viewer?.Identity?.IsAuthenticated == true && viewer.IsInRole("Admin");
+
+    public static bool IsPublic(ContentPage page) => page.IsActive && page.Parent is not { IsActive: false };
+
+    public static string EditorUrl(ContentPage page) => $"/admin/pages?edit={page.Id}";
+
     public static readonly string[] MenuOrder =
     [
         "news", "ueber-uns", "training", "jugendarbeit", "mannschaften-cms",

@@ -22,11 +22,67 @@
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script>
-        window.closeClubNavigation=()=>{const n=document.getElementById('site-nav-toggle');if(n)n.checked=false;const b=document.querySelector('.site-nav-button');if(b){b.setAttribute('aria-expanded','false');b.setAttribute('aria-label','Navigation öffnen');}document.querySelectorAll('.club-search[open]').forEach(d=>d.removeAttribute('open'));const h=document.querySelector('.club-header');if(h){h.classList.add('suppress-dropdown');h.addEventListener('mouseleave',()=>h.classList.remove('suppress-dropdown'),{once:true});}};
-        window.syncClubSearch=d=>{if(d.open)requestAnimationFrame(()=>d.querySelector('.club-search__input')?.focus());};
-        addEventListener('click',e=>document.querySelectorAll('.club-search[open]').forEach(d=>{if(!d.contains(e.target))d.removeAttribute('open');}));
-        addEventListener('keydown',e=>{if(e.key==='Escape'){const n=document.getElementById('site-nav-toggle');const wasOpen=n?.checked;closeClubNavigation();if(wasOpen)document.querySelector('.site-nav-button')?.focus();}});
-        (()=>{const update=()=>document.querySelector('.club-header')?.classList.toggle('is-scrolled',window.scrollY>24);addEventListener('scroll',update,{passive:true});addEventListener('DOMContentLoaded',update);addEventListener('enhancedload',update);update();})();
+        (() => {
+            function closeClubNavigation() {
+                const toggle = document.getElementById('site-nav-toggle');
+                if (toggle) toggle.checked = false;
+
+                const button = document.querySelector('.site-nav-button');
+                button?.setAttribute('aria-expanded', 'false');
+                button?.setAttribute('aria-label', 'Navigation öffnen');
+
+                document.querySelectorAll('.club-search[open]').forEach(search => search.open = false);
+                document.querySelectorAll('.club-nav__item:is(:hover, :focus-within)').forEach(item => {
+                    item.classList.add('suppress-dropdown');
+                });
+            }
+
+            window.syncClubSearch = search => {
+                if (search.open) requestAnimationFrame(() => search.querySelector('.club-search__input')?.focus());
+            };
+
+            document.addEventListener('click', event => {
+                if (event.target.closest('.club-header a[href]')) {
+                    closeClubNavigation();
+                    return;
+                }
+
+                document.querySelectorAll('.club-search[open]').forEach(search => {
+                    if (!search.contains(event.target)) search.open = false;
+                });
+            });
+
+            document.addEventListener('pointerenter', event => {
+                if (event.target instanceof Element && event.target.matches('.club-nav__item')) {
+                    event.target.classList.remove('suppress-dropdown');
+                }
+            }, true);
+
+            document.addEventListener('focusin', event => {
+                const item = event.target.closest('.club-nav__item');
+                if (item && !item.contains(event.relatedTarget)) item.classList.remove('suppress-dropdown');
+            });
+
+            document.addEventListener('keydown', event => {
+                if (event.key !== 'Escape') return;
+
+                const wasOpen = document.getElementById('site-nav-toggle')?.checked;
+                closeClubNavigation();
+                if (wasOpen) document.querySelector('.site-nav-button')?.focus();
+            });
+
+            function updateScrolledHeader() {
+                document.querySelector('.club-header')?.classList.toggle('is-scrolled', window.scrollY > 24);
+            }
+
+            Blazor.addEventListener('enhancedload', () => {
+                closeClubNavigation();
+                updateScrolledHeader();
+            });
+            addEventListener('scroll', updateScrolledHeader, { passive: true });
+            addEventListener('DOMContentLoaded', updateScrolledHeader);
+            updateScrolledHeader();
+        })();
     </script>
 </body>
 

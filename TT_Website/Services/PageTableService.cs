@@ -25,7 +25,7 @@ public sealed class PageTableService(AppDbContext db)
         if (id.HasValue)
         {
             setting = await db.SiteSettings.SingleOrDefaultAsync(s => s.Id == id && s.Key.StartsWith(Prefix))
-                ?? throw new InvalidDataException("Die Tabelle wurde bereits gelöscht.");
+                ?? throw new InvalidDataException("Das Diagramm wurde bereits gelöscht.");
         }
         else
         {
@@ -46,7 +46,7 @@ public sealed class PageTableService(AppDbContext db)
         var usedBy = pages.Where(p => CmsContentParser.Parse(p.Content).Any(b => b.TableId == id))
             .Select(p => p.Title).ToList();
         if (usedBy.Count > 0)
-            throw new InvalidDataException($"Bitte die Tabelle zuerst aus diesen Seiten entfernen: {string.Join(", ", usedBy)}.");
+            throw new InvalidDataException($"Bitte das Diagramm zuerst aus folgenden Seiten entfernen: {string.Join(", ", usedBy)}.");
         await db.SiteSettings.Where(s => s.Id == id && s.Key.StartsWith(Prefix)).ExecuteDeleteAsync();
         await transaction.CommitAsync();
     }

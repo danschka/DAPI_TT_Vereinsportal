@@ -572,66 +572,13 @@ public class MyTischtennisImportService
         return result;
     }
 
-    private static List<List<string>> ReadScheduleRows(HtmlNode? table)
-    {
-        var rows = ReadTableRows(table);
-
-        if (rows.Count == 0)
-            return new List<List<string>>();
-
-        var result = new List<List<string>>
-        {
-            new() { "Datum", "Zeit", "Heim", "Gast", "Ergebnis" }
-        };
-
-        foreach (var row in rows.Skip(1))
-        {
-            var date = GetValue(row, 0);
-            var time = ExtractTime(GetValue(row, 1));
-            var resultIndex = row.FindLastIndex(IsResult);
-
-            if (resultIndex < 3)
-                continue;
-
-            var gameResult = row[resultIndex];
-            var guestTeam = row[resultIndex - 1];
-            var homeTeam = row[resultIndex - 2];
-
-            if (string.IsNullOrWhiteSpace(date) ||
-                string.IsNullOrWhiteSpace(homeTeam) ||
-                string.IsNullOrWhiteSpace(guestTeam))
-            {
-                continue;
-            }
-
-            result.Add(new List<string> { date, time, homeTeam, guestTeam, gameResult });
-        }
-
-        return result.Count == 1 ? new List<List<string>>() : result;
-    }
+    private static List<List<string>> ReadScheduleRows(HtmlNode? table) =>
+        TeamScheduleRows.Normalize(ReadTableRows(table));
 
     private static string SerializeRows(List<List<string>> rows)
     {
         return JsonSerializer.Serialize(rows, JsonOptions);
     }
-
-    private static string GetValue(List<string> values, int index)
-    {
-        return index < values.Count ? values[index] : "";
-    }
-
-    private static bool IsResult(string value)
-    {
-        return Regex.IsMatch(value, @"^\d+\s*:\s*\d+$");
-    }
-
-    private static string ExtractTime(string value)
-    {
-        var match = Regex.Match(value, @"\d{1,2}:\d{2}");
-
-        return match.Success ? match.Value : CleanInlineText(value);
-    }
-
     private static void TrimTrailingEmptyCells(List<string> values)
     {
         for (var index = values.Count - 1; index >= 0; index--)

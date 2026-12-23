@@ -1,0 +1,52 @@
+@using TT_Website.Services
+@inject TableTennisTvService TvService
+
+<section class="content-card settings-form">
+    <h2>Tischtennis TV</h2>
+    <p>Hinterlege beide Quellen. Auf der TV-Seite können Besucher zwischen YouTube / Twitch und der Hallenkamera wechseln.</p>
+    @if (!string.IsNullOrWhiteSpace(message))
+    {
+        <div role="status" class="alert @(failed ? "alert-warning" : "alert-success")">@message</div>
+    }
+    <label class="form-label" for="tv-platform">YouTube- oder Twitch-Link</label>
+    <InputText id="tv-platform" class="form-control" @bind-Value="settings.PlatformUrl" maxlength="2048" placeholder="https://www.youtube.com/watch?v=… oder https://www.twitch.tv/kanal" />
+    <p class="form-text">YouTube: Videolink oder /live/VIDEO-ID. Twitch: Kanallink oder /videos/VIDEO-ID. Die Übertragung muss das Einbetten erlauben.</p>
+    <label class="form-label" for="tv-camera-format">Kamera-Anbindung</label>
+    <InputSelect id="tv-camera-format" class="form-select" @bind-Value="settings.CameraFormat">
+        <option value="hls">Direkter HLS-Stream (.m3u8)</option>
+        <option value="embed">Einbettbarer Kamera-Player (z. B. WebRTC)</option>
+    </InputSelect>
+    <label class="form-label" for="tv-camera">HTTPS-Adresse der Hallenkamera</label>
+    <InputText id="tv-camera" class="form-control" @bind-Value="settings.CameraUrl" maxlength="2048" placeholder="https://stream.example.org/halle/index.m3u8" />
+    <p class="form-text">Die Adresse muss vom Gerät des Besuchers erreichbar sein. HLS benötigt eine CORS-Freigabe für diese Website; ein Kamera-Player muss das Einbetten erlauben. Keine Kamera-Passwörter eintragen: Die Wiedergabeadresse ist für Zuschauer sichtbar.</p>
+    <p class="form-text">Eine RTSP-Kamera benötigt einen Streaming-Server (z. B. MediaMTX), der das Bild als HTTPS-HLS oder WebRTC-Player bereitstellt. Die lokale Kamera-IP allein reicht für Besucher außerhalb der Halle nicht aus.</p>
+    <label class="form-label" for="tv-default">Beim Öffnen vorausgewählte Quelle</label>
+    <InputSelect id="tv-default" class="form-select" @bind-Value="settings.DefaultSource">
+        <option value="platform">YouTube / Twitch</option>
+        <option value="camera">Hallenkamera</option>
+    </InputSelect>
+    <div class="button-row">
+        <button type="button" class="btn btn-primary" disabled="@busy" @onclick="Save">@(busy ? "Wird gespeichert …" : "TV-Einstellungen speichern")</button>
+        <a class="btn btn-outline-primary" href="/seite/tischtennis-tv">Tischtennis TV öffnen</a>
+    </div>
+</section>
+
+@code {
+    private TableTennisTvSettings settings = new();
+    private bool busy, failed;
+    private string? message;
+    protected override async Task OnInitializedAsync() => settings = await TvService.GetAsync();
+    private async Task Save()
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            await TvService.SaveAsync(settings);
+            failed = false;
+            message = "TV-Einstellungen gespeichert. Die Änderungen gelten beim nächsten Öffnen der TV-Seite.";
+        }
+        catch (InvalidOperationException ex) { failed = true; message = ex.Message; }
+        finally { busy = false; }
+    }
+}

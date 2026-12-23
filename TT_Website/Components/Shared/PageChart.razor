@@ -1,0 +1,88 @@
+@using System.Globalization
+@using TT_Website.Models
+
+<figure class="page-chart">
+    <figcaption>
+        <strong>@Title</strong>
+        <span>@Data.Measure</span>
+    </figcaption>
+    @if (Data.Type == ChartKind.Bar)
+    {
+        <ul class="chart-bars" aria-label="Balkendiagramm">
+            @foreach (var point in Data.Points)
+            {
+                var start = Position(Math.Min(0, (double)point.Value));
+                var width = Position(Math.Max(0, (double)point.Value)) - start;
+                <li>
+                    <span>@point.Label</span>
+                    <div class="bar-track" aria-hidden="true">
+                        <i class="bar-zero" style="left:@Percent(Position(0))"></i>
+                        <i class="bar-fill @(point.Value < 0 ? "negative" : "")" style="left:@Percent(start);width:@Percent(width)"></i>
+                    </div>
+                    <strong>@Number(point.Value)</strong>
+                </li>
+            }
+        </ul>
+    }
+    else
+    {
+        <div class="chart-pie">
+            <svg viewBox="-101 -101 202 202" role="img" aria-label="Kreisdiagramm">
+                @for (var index = 0; index < Data.Points.Count; index++)
+                {
+                    var point = Data.Points[index];
+                    if (point.Value == 0) continue;
+                    <circle r="50" fill="none" stroke="@Color(index)" stroke-width="100" pathLength="100"
+                            transform="rotate(-90)" stroke-dasharray="@Dash(point)" stroke-dashoffset="@Offset(index)">
+                        <title>@point.Label · @Number(point.Value) (@Share(point))</title>
+                    </circle>
+                }
+            </svg>
+            <ul class="chart-legend">
+                @for (var index = 0; index < Data.Points.Count; index++)
+                {
+                    var point = Data.Points[index];
+                    <li>
+                        <i style="background:@Color(index)" aria-hidden="true"></i>
+                        <span>@point.Label</span>
+                        <strong>@Number(point.Value)</strong>
+                        <span class="chart-share">@Share(point)</span>
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+</figure>
+
+@code {
+    [Parameter, EditorRequired] public ChartData Data { get; set; } = default!;
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+    private static readonly string[] Colors = ["#075b99", "#0b9186", "#f3a528", "#8052af", "#d65348", "#489ee1", "#67952b", "#bb487e"];
+    private static string Color(int i) => i < Colors.Length ? Colors[i] : $"hsl({i * 137 % 360} 62% {40 + i % 3 * 10}%)";
+    private static string Number(decimal value) => value.ToString("#,0.############################", German);
+    private static string Percent(double value) => value.ToString("0.########", CultureInfo.InvariantCulture) + "%";
+    private double minimum, range, total;
+    private double[] offsets = [];
+
+    protected override void OnParametersSet()
+    {
+        if (Data.Type == ChartKind.Bar)
+        {
+            minimum = Math.Min(0, (double)Data.Points.Min(p => p.Value));
+            range = Math.Max(0, (double)Data.Points.Max(p => p.Value)) - minimum;
+            if (range == 0) range = 1;
+            return;
+        }
+        total = Data.Points.Sum(p => (double)p.Value);
+        offsets = new double[Data.Points.Count];
+        for (var i = 1; i < offsets.Length; i++)
+            offsets[i] = offsets[i - 1] + (double)Data.Points[i - 1].Value / total;
+    }
+
+    private double Position(double value) => 100 * (value - minimum) / range;
+    private string Share(ChartPoint point) => ((double)point.Value / total).ToString("0.# %", German);
+    private string Dash(ChartPoint point) => FormattableString.Invariant($"{100 * (double)point.Value / total:0.########} 100");
+    private string Offset(int index) => (-100 * offsets[index]).ToString("0.########", CultureInfo.InvariantCulture);
+}

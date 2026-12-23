@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
+using System.Text.Json;
 using TT_Website.Data;
 using TT_Website.Models;
 
@@ -6,13 +8,16 @@ namespace TT_Website.Services;
 
 public class ContentPageService
 {
+    private const string ChairContactKey = "kontakt_chair";
     private readonly AppDbContext _context;
     private readonly IWebHostEnvironment _environment;
+    private readonly PageNavigationChanges? _navigation;
 
-    public ContentPageService(AppDbContext context, IWebHostEnvironment environment)
+    public ContentPageService(AppDbContext context, IWebHostEnvironment environment, PageNavigationChanges? navigation = null)
     {
         _context = context;
         _environment = environment;
+        _navigation = navigation;
     }
 
     public async Task<List<ContentPage>> GetAllAsync()
@@ -29,16 +34,28 @@ public class ContentPageService
             .ToListAsync();
     }
 
-    public async Task<List<ContentPage>> GetNavigationAsync()
+    public async Task<List<ContentPage>> GetNavigationAsync(ClaimsPrincipal? viewer = null)
     {
-        return await _context.ContentPages
-            .Include(x => x.Children.Where(child => child.IsActive && child.ShowInNavigation).OrderBy(child => child.SortOrder))
-            .Where(x => x.IsActive && x.ParentId == null &&
-                (x.ShowInNavigation || x.Slug == "news" || x.Slug == "training" || x.Slug == "kontakt"))
+        var canPreview = PageRoutes.CanPreview(viewer);
+        var pages = await _context.ContentPages.AsNoTracking()
+            .Where(x => canPreview || (x.IsActive && (x.Parent == null || x.Parent.IsActive) &&
+                (x.ShowInNavigation || (x.ParentId == null && (x.Slug == "news" || x.Slug == "training" || x.Slug == "kontakt")))))
             .OrderBy(x => x.SortOrder)
             .ThenBy(x => x.Title)
-            .AsNoTracking()
+            .Select(x => new ContentPage
+            {
+                Id = x.Id, Slug = x.Slug, Title = x.Title, ExternalUrl = x.ExternalUrl, ParentId = x.ParentId,
+                IsActive = x.IsActive, ShowInNavigation = x.ShowInNavigation, SortOrder = x.SortOrder
+            })
             .ToListAsync();
+        var children = pages.ToLookup(x => x.ParentId);
+        var parents = children[null].ToList();
+        foreach (var parent in parents)
+        {
+            parent.Children = children[parent.Id].ToList();
+            foreach (var child in parent.Children) child.Parent = parent;
+        }
+        return parents;
     }
 
     public async Task<ContentPage?> GetByIdAsync(int id)
@@ -50,10 +67,10 @@ public class ContentPageService
             .FirstOrDefaultAsync(x => x.Id == id);
     }
 
-    public async Task<List<ActionCard>> GetActionCardsAsync(int parentId)
+    public async Task<List<ActionCard>> GetActionCardsAsync(int parentId, bool includeDrafts = false)
     {
         var children = await _context.ContentPages.AsNoTracking().AsSplitQuery()
-            .Where(p => p.ParentId == parentId && p.IsActive && p.Parent!.IsActive && p.Parent.Slug == "aktionen")
+            .Where(p => p.ParentId == parentId && p.Parent!.Slug == "aktionen" && (includeDrafts || (p.IsActive && p.Parent.IsActive)))
             .Include(p => p.GalleryGroups.Where(g => g.GalleryGroup!.IsPublic))
             .ThenInclude(g => g.GalleryGroup).ThenInclude(g => g!.Images).ThenInclude(i => i.GalleryImage)
             .OrderBy(p => p.SortOrder).ThenBy(p => p.Title)
@@ -66,20 +83,22 @@ public class ContentPageService
                     .SelectMany(g => g.GalleryGroup!.Images.OrderBy(i => i.SortOrder))
                     .Select(i => i.GalleryImage?.ImagePath));
             var cover = images.FirstOrDefault(path => WebFilePathValidator.Exists(_environment, path));
-            return new ActionCard(page.Slug, page.Title, PageRoutes.Url(page), cover);
+            return new ActionCard(page.Slug, page.Title, PageRoutes.Url(page), cover, page.Id, page.IsActive);
         }).ToList();
     }
 
-    public async Task<ContentPage?> GetBySlugAsync(string slug)
+    public async Task<ContentPage?> GetBySlugAsync(string slug, ClaimsPrincipal? viewer = null)
     {
+        var canPreview = PageRoutes.CanPreview(viewer);
         var page = await _context.ContentPages
             .AsSplitQuery()
+            .Include(x => x.Parent)
             .Include(x => x.GalleryGroups.OrderBy(group => group.SortOrder))
             .ThenInclude(x => x.GalleryGroup)
             .ThenInclude(x => x!.Images.OrderBy(image => image.SortOrder))
             .ThenInclude(x => x.GalleryImage)
             .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Slug == slug && x.IsActive && (x.Parent == null || x.Parent.IsActive));
+            .FirstOrDefaultAsync(x => x.Slug == slug && (canPreview || (x.IsActive && (x.Parent == null || x.Parent.IsActive))));
 
         RemoveMissingPageGalleryImages(page);
         return page;
@@ -116,6 +135,7 @@ public class ContentPageService
             _context.Entry(page).State = EntityState.Detached;
             throw new InvalidOperationException("Die Seite konnte nicht angelegt werden. Bitte Seitenadresse und Hauptseite prüfen.");
         }
+        _navigation?.Notify();
         return page;
     }
 
@@ -128,21 +148,62 @@ public class ContentPageService
         if (active && page.ParentId.HasValue) page.ShowInNavigation = true;
         page.UpdatedAt = DateTime.Now;
         await _context.SaveChangesAsync();
+        _navigation?.Notify();
     }
 
-    public async Task UpdateContentAsync(ContentPage page, bool publish = false)
+    public async Task<ChairContact> GetChairContactAsync()
     {
-        var tableIds = CmsContentParser.Parse(page.Content).Where(block => block.TableId.HasValue)
+        var json = await _context.SiteSettings.Where(s => s.Key == ChairContactKey)
+            .Select(s => s.Value).SingleOrDefaultAsync();
+        return json is null ? new() : JsonSerializer.Deserialize<ChairContact>(json) ?? new();
+    }
+
+    private async Task SetChairContactAsync(ChairContact contact)
+    {
+        var normalized = contact.Normalized();
+        var setting = await _context.SiteSettings.SingleOrDefaultAsync(s => s.Key == ChairContactKey);
+        if (!normalized.HasDetails)
+        {
+            if (setting is not null) _context.SiteSettings.Remove(setting);
+            return;
+        }
+        if (setting is null)
+        {
+            setting = new SiteSetting { Key = ChairContactKey };
+            _context.SiteSettings.Add(setting);
+        }
+        setting.Value = JsonSerializer.Serialize(normalized);
+        setting.UpdatedAt = DateTime.Now;
+    }
+
+    public async Task UpdateContentAsync(ContentPage page, bool publish = false, ChairContact? chair = null)
+    {
+        var blocks = CmsContentParser.Parse(page.Content);
+        foreach (var card in blocks.Where(b => b.IsCard))
+        {
+            var automatic = card.ActionPageId.HasValue;
+            if (!automatic && string.IsNullOrWhiteSpace(card.ImageCaption))
+                throw new InvalidOperationException("Bitte für jede Karte eine Unterschrift eingeben.");
+            if ((!automatic || !string.IsNullOrWhiteSpace(card.CardUrl)) && SafeUrls.CardLinkOrNull(card.CardUrl) is null)
+                throw new InvalidOperationException("Bitte für jede Karte einen gültigen Link eingeben, z. B. /kontakt oder https://example.org.");
+            if ((!automatic || card.HasImage) && (!WebFilePathValidator.Exists(_environment, card.ImagePath)
+                || !card.ImagePath!.StartsWith("/uploads/pages/", StringComparison.Ordinal) || card.ImagePath.Contains("..") || card.ImagePath.Contains('\\')))
+                throw new InvalidOperationException("Bitte für jede eigene Karte ein Bild hochladen.");
+        }
+        var tableIds = blocks.Where(block => block.TableId.HasValue)
             .Select(block => block.TableId!.Value).Distinct().ToArray();
         await using var transaction = tableIds.Length > 0 ? await _context.Database.BeginTransactionAsync() : null;
         if (tableIds.Length > 0 && await _context.SiteSettings.CountAsync(s =>
                 s.Key.StartsWith(PageTableService.Prefix) && tableIds.Contains(s.Id)) != tableIds.Length)
-            throw new InvalidOperationException("Eine ausgewählte Tabelle ist nicht mehr verfügbar. Bitte den Abschnitt entfernen oder eine andere Tabelle auswählen.");
+            throw new InvalidOperationException("Ein ausgewähltes Diagramm ist nicht mehr verfügbar. Bitte den Abschnitt entfernen oder ein anderes Diagramm auswählen.");
 
         var existing = await _context.ContentPages.FindAsync(page.Id);
 
         if (existing is null)
             throw new InvalidOperationException("Diese Seite wurde bereits gelöscht.");
+
+        if (existing.Slug == "kontakt" && chair is not null)
+            await SetChairContactAsync(chair);
 
         if (publish)
         {
@@ -165,6 +226,7 @@ public class ContentPageService
         existing.UpdatedAt = DateTime.Now;
         await _context.SaveChangesAsync();
         if (transaction is not null) await transaction.CommitAsync();
+        _navigation?.Notify();
     }
 
     public async Task DeleteAsync(int id)
@@ -179,9 +241,11 @@ public class ContentPageService
         if (page.Children.Count > 0)
             throw new InvalidOperationException("Bitte zuerst die Unterseiten löschen.");
 
+        if (page.Slug == "kontakt") await SetChairContactAsync(new());
         _context.ContentPageGalleryGroups.RemoveRange(page.GalleryGroups);
         _context.ContentPages.Remove(page);
         await _context.SaveChangesAsync();
+        _navigation?.Notify();
     }
 
     public async Task AssignGalleryGroupAsync(int pageId, int groupId)

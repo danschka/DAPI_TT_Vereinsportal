@@ -11,6 +11,11 @@
 
 <h1>Einstellungen</h1>
 
+@if (settingsLoaded)
+{
+    <TableTennisTvSettingsForm />
+}
+
 @if (!string.IsNullOrWhiteSpace(message))
 {
     <div class="alert @messageClass">@message</div>
@@ -137,6 +142,7 @@
     private SmtpConfiguration smtp = new();
     private bool hasSmtpPassword;
     private bool smtpBusy;
+    private bool settingsLoaded;
 
     protected override async Task OnInitializedAsync()
     {
@@ -148,6 +154,7 @@
             .ToList();
         emailStatus = await EmailService.GetConfigurationStatusAsync();
         await LoadSmtp();
+        settingsLoaded = true;
     }
 
     private async Task LoadSmtp()

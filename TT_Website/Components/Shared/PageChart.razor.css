@@ -1,0 +1,42 @@
+.page-chart {
+    container-type: inline-size;
+    margin: 0;
+    min-width: 0;
+    padding: clamp(1rem, 2vw, 1.5rem);
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: var(--club-radius);
+    color: var(--club-navy);
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+figcaption strong { font-size: 1.2rem; line-height: 1.25; }
+figcaption span, .chart-share { color: var(--muted); font-size: .9rem; }
+ul { padding: 0; margin: 0; list-style: none; }
+.chart-bars { display: grid; grid-template-columns: fit-content(30%) minmax(0, 1fr) fit-content(25%); gap: 1rem; }
+.chart-bars li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
+.chart-bars strong { text-align: right; }
+.bar-track { position: relative; height: 1.25rem; background: #eaf2fa; border-radius: .25rem; }
+.bar-track i { position: absolute; inset-block: 0; }
+.bar-zero { width: 1px; background: #91aaca; }
+.bar-fill { background: var(--club-blue); border-radius: .25rem; }
+.bar-fill.negative { background: #bd483c; }
+.chart-pie { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1.5rem; align-items: center; }
+.chart-pie svg { width: min(100%, 17rem); justify-self: center; }
+.chart-legend li { display: grid; grid-template-columns: .8rem 1fr auto 4.5rem; gap: .65rem; align-items: center; padding: .6rem 0; }
+.chart-legend li + li { border-top: 1px solid var(--line); }
+.chart-legend i { width: .8rem; height: .8rem; border-radius: 50%; }
+.chart-share { text-align: right; }
+@container (max-width: 34rem) {
+    .chart-pie { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+    .chart-pie svg { width: min(80%, 14rem); }
+    .chart-bars { grid-template-columns: 1fr fit-content(40%); }
+    .chart-bars li { row-gap: .35rem; }
+    .bar-track { grid-column: 1 / -1; grid-row: 2; height: .85rem; }
+}
+@container (max-width: 17rem) {
+    .chart-legend li { grid-template-columns: .8rem minmax(0, 1fr) auto; gap: .35rem; }
+    .chart-legend li > span:first-of-type { grid-column: 2 / -1; }
+    .chart-legend strong { grid-column: 2; }
+}

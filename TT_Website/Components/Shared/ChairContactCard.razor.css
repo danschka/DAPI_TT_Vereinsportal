@@ -1,0 +1,36 @@
+.chair-card {
+    display: grid;
+    align-content: start;
+    min-width: 0;
+    margin-bottom: 0;
+    padding: clamp(1.25rem, 3vw, 2.5rem);
+    overflow-wrap: anywhere;
+}
+.chair-photo {
+    width: min(100%, 10rem);
+    aspect-ratio: 1;
+    object-fit: cover;
+    object-position: center 30%;
+    border-radius: 50%;
+    margin-bottom: 1.25rem;
+}
+.chair-card h2 {
+    margin: 0 0 1.5rem;
+    padding-bottom: .85rem;
+    border-bottom: 1px solid var(--line);
+    color: var(--blue-700);
+    font-weight: 800;
+    font-size: clamp(1.35rem, 2vw, 1.75rem);
+}
+.chair-card .chair-name {
+    margin: 0;
+    font-size: clamp(1.5rem, 3vw, 2.25rem);
+    line-height: 1.2;
+    font-weight: 600;
+    color: var(--blue-950);
+}
+address { margin: 0; font-style: normal; }
+address div { margin-top: 1rem; }
+address strong { display: block; color: var(--muted); font-size: .875rem; }
+address a { color: var(--blue-700); text-decoration: underline; text-underline-offset: .2em; }
+address span { white-space: pre-line; }

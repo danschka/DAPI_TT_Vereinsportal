@@ -1,6 +1,36 @@
 .club-header ::deep .instagram-link { width: 42px; padding: 0; flex: none; }
 .mobile-account { display: flex; gap: .65rem; }
 .mobile-account form { flex: 1; }
+.page-inactive {
+    display: inline-block;
+    background: #ffebbf;
+    color: #734300;
+    padding: .16rem .4rem;
+    margin-left: .4rem;
+    font-weight: 750;
+    font-size: .72rem;
+    border-radius: .3rem;
+    line-height: 1.2;
+    text-transform: none;
+}
+.page-directory .club-nav__link { background: #00274f55; }
+.directory-mobile { display: none; }
+.page-directory .club-nav__dropdown { width: min(25rem, 90vw); }
+.directory-row { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto; }
+.directory-row a { overflow-wrap: anywhere; }
+.directory-child a:first-child { padding-left: 2rem; font-weight: 500; }
+.directory-row .directory-edit { font-size: .75rem; text-decoration: underline; }
+@media (min-width: 1281px) {
+    .page-directory { flex-shrink: 0; }
+    .club-nav__item ::deep .club-nav__link:has(.page-inactive) { flex-direction: column; justify-content: center; gap: .15rem; }
+    .club-nav__item ::deep .club-nav__link:has(.page-inactive) span { max-width: 100%; }
+    .club-nav__link .page-inactive { margin-left: 0; }
+}
 @media (max-width: 1280px) {
     .club-nav__item ::deep .club-nav__link { white-space: normal; overflow-wrap: anywhere; }
+    .directory-desktop, .page-directory .club-nav__dropdown:not(.directory-open) { display: none; }
+    .directory-mobile { display: flex; justify-content: space-between; color: white; }
+    .page-directory .club-nav__dropdown { width: auto; margin: 0; }
+    .directory-row a { padding-inline: .5rem; }
+    .directory-child a:first-child { padding-left: 1.25rem; }
 }

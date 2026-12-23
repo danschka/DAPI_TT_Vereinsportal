@@ -1,0 +1,49 @@
+@using System.Text.RegularExpressions
+
+@foreach (var part in Parts)
+{
+    @if (part.IsList)
+    {
+        <ul class="section-text__list">
+            @foreach (var item in part.Lines)
+            {
+                <li>@item</li>
+            }
+        </ul>
+    }
+    else
+    {
+        <p class="section-text__paragraph">@string.Join("\n", part.Lines)</p>
+    }
+}
+
+@code {
+    [Parameter] public string? Text { get; set; }
+
+    private List<TextPart> Parts { get; set; } = [];
+
+    protected override void OnParametersSet()
+    {
+        Parts = [];
+        TextPart? current = null;
+        foreach (var line in (Text ?? "").ReplaceLineEndings("\n").Split('\n'))
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                current = null;
+                continue;
+            }
+
+            var bullet = Regex.Match(line, @"^\s*[-*•▪◦‣–]\s+(.+)$");
+            var isList = bullet.Success;
+            if (current is null || current.IsList != isList)
+            {
+                current = new TextPart(isList, []);
+                Parts.Add(current);
+            }
+            current.Lines.Add(isList ? bullet.Groups[1].Value.Trim() : line);
+        }
+    }
+
+    private sealed record TextPart(bool IsList, List<string> Lines);
+}

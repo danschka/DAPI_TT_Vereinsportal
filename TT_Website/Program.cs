@@ -90,8 +90,10 @@ namespace TT_Website
             builder.Services.AddScoped<TeamService>();
             builder.Services.AddScoped<FileUploadService>();
             builder.Services.AddScoped<ContentPageService>();
+            builder.Services.AddSingleton<PageNavigationChanges>();
             builder.Services.AddScoped<PageTableService>();
             builder.Services.AddScoped<SiteSettingsService>();
+            builder.Services.AddScoped<TableTennisTvService>();
             builder.Services.AddScoped<SiteSeedService>();
             builder.Services.AddScoped<CalendarEventService>();
             builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -185,12 +187,14 @@ namespace TT_Website
                 if (context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Components.Endpoints.ComponentTypeMetadata>() is not null)
                 {
                     var db = context.RequestServices.GetRequiredService<AppDbContext>();
-                    var active = await db.ContentPages
-                        .Where(p => p.IsActive && (p.Parent == null || p.Parent.IsActive))
+                    var canPreview = PageRoutes.CanPreview(context.User);
+                    if (canPreview) context.Response.Headers.CacheControl = "no-cache, no-store";
+                    var visible = await db.ContentPages
+                        .Where(p => canPreview || (p.IsActive && (p.Parent == null || p.Parent.IsActive)))
                         .Select(p => p.Slug).ToHashSetAsync(context.RequestAborted);
-                    context.Items[typeof(PageRoutes)] = active;
+                    context.Items[typeof(PageRoutes)] = visible;
                     var slug = PageRoutes.SlugForPath(context.Request.Path.Value ?? "");
-                    if (slug is not null && !active.Contains(slug))
+                    if (slug is not null && !visible.Contains(slug))
                     {
                         context.Response.StatusCode = StatusCodes.Status404NotFound;
                         return;

@@ -1,0 +1,36 @@
+@using TT_Website.Models
+@using TT_Website.Services
+@inject IWebHostEnvironment Environment
+
+@if (Contact.HasDetails)
+{
+    <article class="content-card chair-card" aria-label="Vorsitzender">
+        <h2>Vorsitzender</h2>
+        @if (WebFilePathValidator.GetExistingPath(Environment, Contact.PhotoPath) is { } photo)
+        {
+            <img class="chair-photo" src="@photo" alt="" />
+        }
+        @if (!string.IsNullOrWhiteSpace(Contact.Name))
+        {
+            <p class="chair-name">@Contact.Name</p>
+        }
+        <address>
+            @if (Contact.EmailLink is { } mail)
+            {
+                <div><strong>E-Mail</strong><a href="@mail">@Contact.Email</a></div>
+            }
+            @if (Contact.PhoneLink is { } phone)
+            {
+                <div><strong>Telefon</strong><a href="@phone">@Contact.Phone</a></div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Contact.Address))
+            {
+                <div><strong>Anschrift</strong><span>@Contact.Address</span></div>
+            }
+        </address>
+    </article>
+}
+
+@code {
+    [Parameter, EditorRequired] public ChairContact Contact { get; set; } = new();
+}

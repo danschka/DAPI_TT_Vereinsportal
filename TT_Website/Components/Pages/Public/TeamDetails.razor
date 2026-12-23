@@ -271,49 +271,8 @@ else
              header.Contains("Gesamt", StringComparison.OrdinalIgnoreCase));
     }
 
-    private static List<List<string>> NormalizeScheduleRows(List<List<string>> rows)
-    {
-        var normalizedRows = new List<List<string>>
-        {
-            new() { "Datum", "Zeit", "Heim", "Gast", "Ergebnis" }
-        };
-
-        foreach (var row in rows.Skip(1))
-        {
-            var resultIndex = row.FindLastIndex(IsResult);
-
-            if (resultIndex < 3)
-                continue;
-
-            normalizedRows.Add(new List<string>
-            {
-                GetCell(row, 0),
-                ExtractTime(GetCell(row, 1)),
-                GetCell(row, resultIndex - 2),
-                GetCell(row, resultIndex - 1),
-                GetCell(row, resultIndex)
-            });
-        }
-
-        return normalizedRows.Count == 1 ? [] : normalizedRows;
-    }
-
-    private static bool IsResult(string value)
-    {
-        return System.Text.RegularExpressions.Regex.IsMatch(value, @"^\d+\s*:\s*\d+$");
-    }
-
-    private static string ExtractTime(string value)
-    {
-        var match = System.Text.RegularExpressions.Regex.Match(value, @"\d{1,2}:\d{2}");
-        return match.Success ? match.Value : value;
-    }
-
-    private static string GetCell(List<string> row, int index)
-    {
-        return index < row.Count ? row[index] : "";
-    }
-
+    private static List<List<string>> NormalizeScheduleRows(List<List<string>> rows) =>
+        TeamScheduleRows.Normalize(rows);
     private static string GetLeagueDescription(string league)
     {
         return league.Contains("myTischtennis", StringComparison.OrdinalIgnoreCase) || league.Length > 220

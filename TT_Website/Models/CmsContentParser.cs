@@ -1,13 +1,20 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace TT_Website.Models;
 
 public sealed record CmsContentBlock(string? Heading, string Text, string? ImagePath = null,
     string ImagePlacement = "above", int ImageWidth = 50, string? ImageAlt = null,
-    string? ImageCaption = null, bool TextWithImage = false, int? TableId = null)
+    string? ImageCaption = null, bool TextWithImage = false, int? TableId = null,
+    string? CardUrl = null, int? ActionPageId = null, bool CardHidden = false)
 {
-    public bool HasImage => !string.IsNullOrWhiteSpace(ImagePath);
-    public bool IsImage => HasImage && !TextWithImage;
+    [JsonIgnore] public string? IllustrationSlug { get; init; }
+    [JsonIgnore] public bool Inactive { get; init; }
+    [JsonIgnore] public bool IsCard => ActionPageId.HasValue || CardUrl is not null;
+    [JsonIgnore] public bool HasComponent => IsCard || HasImage || TableId.HasValue;
+    [JsonIgnore] public bool StandaloneCard => IsCard && string.IsNullOrWhiteSpace(Heading) && string.IsNullOrWhiteSpace(Text);
+    [JsonIgnore] public bool HasImage => !string.IsNullOrWhiteSpace(ImagePath);
+    [JsonIgnore] public bool IsImage => !IsCard && HasImage && !TextWithImage;
 }
 
 public static class CmsContentParser
@@ -17,10 +24,10 @@ public static class CmsContentParser
 
     public static string Serialize(IEnumerable<CmsContentBlock> content)
     {
-        var blocks = content.Where(block => block.TableId.HasValue || block.HasImage || !string.IsNullOrWhiteSpace(block.Heading) || !string.IsNullOrWhiteSpace(block.Text))
+        var blocks = content.Where(block => block.HasComponent || !string.IsNullOrWhiteSpace(block.Heading) || !string.IsNullOrWhiteSpace(block.Text))
             .Select(Normalize).ToList();
         // Keep ordinary text pages compatible with the existing format.
-        if (!blocks.Any(block => block.HasImage || block.TableId.HasValue))
+        if (!blocks.Any(block => block.HasComponent))
             return string.Join("\n\n", blocks.Select(block => string.IsNullOrWhiteSpace(block.Heading)
                 ? block.Text : $"### {block.Heading}\n{block.Text}"));
         return RichContentPrefix + JsonSerializer.Serialize(blocks);

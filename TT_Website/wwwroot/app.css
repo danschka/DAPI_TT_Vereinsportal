@@ -1261,19 +1261,9 @@ button:not(.btn):not(.gallery-card-button):not(.gallery-lightbox__backdrop):not(
     margin-bottom: 1rem;
 }
 
-.contact-intro-card {
-    display: grid;
-    align-content: center;
-}
-
-.contact-intro-card h2 {
-    color: var(--blue-950);
-    font-size: clamp(1.7rem, 3vw, 2.7rem);
-}
-
-.contact-intro-card p {
-    max-width: 62ch;
-    line-height: 1.75;
+.contact-layout--club .contact-card-grid {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(21rem, 45%)), 1fr));
 }
 
 .contact-card-grid {
@@ -2059,8 +2049,7 @@ body { background: #fff; }
 .club-nav__link { display: flex; min-height: 58px; align-items: center; padding: 0 .78rem; color: #fff; font-size: .78rem; font-weight: 850; letter-spacing: .025em; text-transform: uppercase; white-space: nowrap; }
 .club-nav__link:hover, .club-nav__link.active { background: rgba(0,0,0,.16); box-shadow: inset 0 -4px #fff; color: #fff; }
 .club-nav__dropdown { position: absolute; top: 58px; left: 0; display: none; width: 250px; padding: .45rem 0; background: #fff; box-shadow: 0 16px 35px rgba(0,23,45,.22); }
-.club-nav__item:hover .club-nav__dropdown, .club-nav__item:focus-within .club-nav__dropdown { display: grid; }
-.club-header.suppress-dropdown .club-nav__dropdown { display:none !important; }
+.club-nav__item:not(.suppress-dropdown):is(:hover, :focus-within) .club-nav__dropdown { display: grid; }
 .club-nav__dropdown a { padding: .75rem 1rem; color: var(--text); font-size: .88rem; font-weight: 750; }
 .club-nav__dropdown a:hover { background: var(--club-ice); color: var(--club-blue); }
 .club-nav__search { margin-left: auto; font-size: 1.15rem; }
@@ -2148,8 +2137,8 @@ body { background: #fff; }
 .home-calendar-card h3 { margin-bottom: .55rem; color: var(--club-navy); font-size: 1.3rem; }
 
 .admin-event-list { display: grid; gap: 1rem; }
-.admin-event-card > div:only-child { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .admin-event-card { display: grid; grid-template-columns: 190px 1fr; gap: 1.2rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--club-radius); }
+.admin-event-card > div:only-child { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .admin-event-card > img { width: 190px; height: 145px; border-radius: calc(var(--club-radius) - 3px); object-fit: cover; }
 .admin-event-card time { color: var(--club-blue); font-size: .82rem; font-weight: 800; }
 .admin-event-card h3 { margin: .3rem 0; color: var(--club-navy); }
@@ -2628,7 +2617,6 @@ body { background: #fff; }
     .club-header__top { height: 72px; max-height: 72px; }
     .club-nav { max-height: calc(100dvh - 72px); overflow-y: auto; overscroll-behavior: contain; }
     .club-nav__compact-brand { display: none; }
-    .club-header.suppress-dropdown .club-nav__dropdown { display: grid !important; }
     .club-nav__dropdown a { min-height: 44px; overflow-wrap: anywhere; }
     .club-header:has(.site-nav-toggle:checked) .site-nav-button span:nth-child(1) { transform: translateY(10px) rotate(45deg); }
     .club-header:has(.site-nav-toggle:checked) .site-nav-button span:nth-child(2) { opacity: 0; }

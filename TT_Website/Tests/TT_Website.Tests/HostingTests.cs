@@ -95,8 +95,10 @@ public sealed class HostingTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => DatabaseMaintenance.RequireCurrentSchema(database));
     }
 
-    [Fact]
-    public void ControlledMigrationBacksUpOldSchemaAndPreservesData()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ControlledMigrationBacksUpOldSchemaAndPreservesData(bool useActivationScriptArguments)
     {
         var connection = new SqliteConnectionStringBuilder { DataSource = Path.Combine(root, "old.db"), Password = new string('m', 40), Pooling = false }.ToString();
         using (var database = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options))
@@ -105,8 +107,12 @@ public sealed class HostingTests : IDisposable
             database.Database.ExecuteSqlRaw("CREATE TABLE sentinel (value TEXT); INSERT INTO sentinel VALUES ('keep')");
         }
         var backups = Path.Combine(root, "backups");
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["backup-directory"] = backups }).Build();
-        Assert.True(DatabaseMaintenance.Run(["--migrate-database"], configuration, root, connection));
+        string[] args = useActivationScriptArguments
+            ? ["--migrate-database", "--backup-directory", backups] : ["--migrate-database"];
+        var configuration = useActivationScriptArguments
+            ? new ConfigurationBuilder().AddCommandLine(args).Build()
+            : new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["backup-directory"] = backups }).Build();
+        Assert.True(DatabaseMaintenance.Run(args, configuration, root, connection));
         using var upgraded = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
         DatabaseMaintenance.RequireCurrentSchema(upgraded);
         var backupFile = Assert.Single(Directory.GetFiles(backups));

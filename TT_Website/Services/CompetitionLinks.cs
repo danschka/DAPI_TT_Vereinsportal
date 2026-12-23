@@ -2,7 +2,7 @@ using TT_Website.Models;
 
 namespace TT_Website.Services;
 
-public sealed record CompetitionLink(string Title, string Url, bool External);
+public sealed record CompetitionLink(string Title, string Url, bool External, bool Inactive = false);
 
 public static class CompetitionLinks
 {
@@ -17,15 +17,17 @@ public static class CompetitionLinks
 
     public static bool IsStandard(string slug) => Standard.Any(x => x.Slug == slug);
 
-    public static List<CompetitionLink> For(IEnumerable<ContentPage> pages)
+    public static List<CompetitionLink> For(IEnumerable<ContentPage> pages, bool includeDrafts = false)
     {
-        var active = pages.Where(x => x.IsActive).ToDictionary(x => x.Slug);
+        var available = pages.ToDictionary(x => x.Slug);
         var links = new List<CompetitionLink>();
         foreach (var (slug, title, url) in Standard)
         {
-            if (!active.TryGetValue(slug, out var page) && slug != "nuscore") continue;
+            if (!available.TryGetValue(slug, out var page) && slug != "nuscore") continue;
+            var inactive = page is not null && !PageRoutes.IsPublic(page);
+            if (!includeDrafts && inactive) continue;
             var target = SafeUrls.HttpOrNull(page?.ExternalUrl) ?? url;
-            links.Add(new(title, target, target.StartsWith("https://") || target.StartsWith("http://")));
+            links.Add(new(title, target, target.StartsWith("https://") || target.StartsWith("http://"), inactive));
         }
         return links;
     }

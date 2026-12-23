@@ -1,30 +1,28 @@
 @using TT_Website.Models
 @using TT_Website.Services
-@inject ContentPageService Pages
+@inject IWebHostEnvironment Environment
 
-@if (cards.Count > 0)
-{
-    <nav class="action-grid" aria-label="Unsere Aktionen">
-        @foreach (var card in cards)
-        {
-            var external = SafeUrls.HttpOrNull(card.Url) is not null;
-            <a class="action-tile" href="@card.Url" target="@(external ? "_blank" : null)" rel="@(external ? "noopener noreferrer" : null)">
-                @if (card.Cover is not null)
-                {
-                    <img src="@card.Cover" alt="" loading="lazy" />
-                }
-                else
-                {
-                    <ActionIllustration Slug="@card.Slug" />
-                }
-                <span>@card.Title</span>
-            </a>
-        }
-    </nav>
-}
+<div class="action-grid @(Inline ? "action-grid--inline" : "")">
+    @foreach (var card in Cards)
+    {
+        var href = SafeUrls.CardLinkOrNull(card.CardUrl);
+        var openNew = href is not null && (Preview || !href.StartsWith('/'));
+        <a class="action-tile" href="@href" target="@(openNew ? "_blank" : null)" rel="@(openNew ? "noopener noreferrer" : null)">
+            @if (WebFilePathValidator.GetExistingPath(Environment, card.ImagePath) is { } path)
+            {
+                <img src="@path" alt="@(card.ImageAlt ?? "")" loading="lazy" />
+            }
+            else
+            {
+                <ActionIllustration Slug="@(card.IllustrationSlug ?? "")" />
+            }
+            <span>@card.ImageCaption @if (card.Inactive) { <small class="badge text-bg-warning">Inaktiv</small> }</span>
+        </a>
+    }
+</div>
 
 @code {
-    [Parameter] public int ParentId { get; set; }
-    private List<ActionCard> cards = [];
-    protected override async Task OnParametersSetAsync() => cards = await Pages.GetActionCardsAsync(ParentId);
+    [Parameter, EditorRequired] public IReadOnlyList<CmsContentBlock> Cards { get; set; } = [];
+    [Parameter] public bool Inline { get; set; }
+    [Parameter] public bool Preview { get; set; }
 }

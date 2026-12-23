@@ -63,7 +63,12 @@ public static class DatabaseMaintenance
         if (args.Contains("--migrate-database"))
         {
             RequireKnownSchema(database);
-            var directory = configuration["backup-directory"] ?? throw new InvalidOperationException("Migration erfordert --backup-directory.");
+            // The configuration provider can consume --backup-directory as the value
+            // of the preceding standalone --migrate-database flag used by activate.sh.
+            var index = Array.IndexOf(args, "--backup-directory");
+            var directory = index >= 0 ? args.ElementAtOrDefault(index + 1) : configuration["backup-directory"];
+            if (string.IsNullOrWhiteSpace(directory) || directory.StartsWith("--", StringComparison.Ordinal))
+                throw new InvalidOperationException("Migration erfordert --backup-directory.");
             Directory.CreateDirectory(directory);
             Backup(connectionString, Path.Combine(directory, "before-migration-" + DateTime.UtcNow.ToString("yyyyMMddTHHmmss") + "-" + Guid.NewGuid().ToString("N") + ".db"));
             database.Database.Migrate();

@@ -1,0 +1,2 @@
+.page-edit-bar { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.page-edit-bar strong { padding: .5rem .75rem; background: #ffebbf; color: #734300; border-radius: .35rem; }

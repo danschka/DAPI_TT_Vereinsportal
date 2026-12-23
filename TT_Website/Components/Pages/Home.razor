@@ -8,6 +8,12 @@
 @inject SponsorService SponsorService
 @inject ContentPageService ContentPageService
 @inject CalendarEventService CalendarEventService
+@inject AuthenticationStateProvider Authentication
+
+@if (homePage is not null)
+{
+    <PageEditBar Page="homePage" />
+}
 
 <div class="preview-home">
     <section class="home-news-stage" aria-label="Aktuelle Meldungen">
@@ -113,9 +119,9 @@
         </div>
     </section>
 
-    @if (homeTables.Count > 0)
+    @if (homeComponents.Count > 0)
     {
-        <CmsContentBlocks Blocks="homeTables" />
+        <CmsContentBlocks Blocks="homeComponents" />
     }
     <section class="preview-section home-calendar-section">
         <div class="preview-section-header">
@@ -181,7 +187,7 @@
                 @foreach (var link in competitionLinks)
                 {
                     <a href="@link.Url" target="@(link.External ? "_blank" : null)" rel="@(link.External ? "noopener noreferrer" : null)">
-                        <span>@link.Title</span><strong>@(link.External ? "↗" : "→")</strong>
+                        <span>@link.Title @if (link.Inactive) { <small class="badge text-bg-warning">Inaktiv</small> }</span><strong>@(link.External ? "↗" : "→")</strong>
                     </a>
                 }
             </div>
@@ -253,7 +259,7 @@
     private List<GalleryGroup> galleryGroups = new();
     private List<Sponsor> sponsors = new();
     private ContentPage? homePage;
-    private List<CmsContentBlock> homeTables = [];
+    private List<CmsContentBlock> homeComponents = [];
     private List<CompetitionLink> competitionLinks = [];
     private List<CalendarEvent> calendarEvents = [];
     private CalendarEvent? nextEvent;
@@ -286,9 +292,10 @@
     {
         // Startseitentexte kommen aus dem CMS, News/Bilder/Termine aus den jeweiligen Diensten.
         homePage = await ContentPageService.GetBySlugAsync("startseite");
-        homeTables = CmsContentParser.Parse(homePage?.Content).Where(x => x.TableId.HasValue).ToList();
-        var competition = (await ContentPageService.GetNavigationAsync()).FirstOrDefault(x => x.Slug == "mannschaften-cms");
-        competitionLinks = CompetitionLinks.For(competition?.Children ?? []);
+        homeComponents = CmsContentParser.Parse(homePage?.Content).Where(x => x.HasComponent).ToList();
+        var viewer = (await Authentication.GetAuthenticationStateAsync()).User;
+        var competition = (await ContentPageService.GetNavigationAsync(viewer)).FirstOrDefault(x => x.Slug == "mannschaften-cms");
+        competitionLinks = CompetitionLinks.For(competition?.Children ?? [], PageRoutes.CanPreview(viewer));
         latestNews = await NewsService.GetLatestAsync(9);
         heroNews = BuildHeroLoop(latestNews);
         // Zuweisungen haben Vorrang; ohne Zuweisung erscheinen die neuesten öffentlichen Gruppen.

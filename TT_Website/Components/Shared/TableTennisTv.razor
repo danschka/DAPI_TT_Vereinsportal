@@ -1,0 +1,114 @@
+@using TT_Website.Services
+@using Microsoft.JSInterop
+@inject TableTennisTvService TvService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<section class="content-card tv-card" aria-label="Tischtennis TV Player">
+    <div class="section-heading">
+        <div><p class="eyebrow">Tischtennis TV</p><h2>Live aus der Halle</h2></div>
+        <div class="button-row" role="group" aria-label="Videoquelle wählen">
+            <button type="button" class="btn @(source == "platform" ? "btn-primary" : "btn-outline-primary")" aria-pressed="@(source == "platform" ? "true" : "false")" @onclick='() => SwitchSource("platform")'>YouTube / Twitch</button>
+            <button type="button" class="btn @(source == "camera" ? "btn-primary" : "btn-outline-primary")" aria-pressed="@(source == "camera" ? "true" : "false")" @onclick='() => SwitchSource("camera")'>Hallenkamera</button>
+        </div>
+    </div>
+
+    @if (loading)
+    {
+        <p role="status">Player wird geladen …</p>
+    }
+    else if (CurrentUrl is null)
+    {
+        <div class="tv-placeholder"><h3>@SourceLabel</h3><p>Für diese Quelle ist aktuell kein Stream eingerichtet.</p></div>
+    }
+    else if (!started)
+    {
+        <div class="tv-placeholder">
+            <h3>@SourceLabel</h3>
+            <p>Beim Laden wird eine Verbindung zu @(source == "camera" ? "dem Kameraserver" : "YouTube oder Twitch") hergestellt.</p>
+            <button type="button" class="btn btn-primary" @onclick="Start">Player laden</button>
+        </div>
+    }
+    else
+    {
+        <div class="tv-screen" @key="source">
+            @if (source == "camera" && settings.CameraFormat == "hls")
+            {
+                <video @ref="video" controls playsinline preload="none" aria-label="Livebild der Hallenkamera"></video>
+            }
+            else
+            {
+                <iframe src="@CurrentUrl" title="@SourceLabel" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+            }
+        </div>
+        @if (!string.IsNullOrWhiteSpace(error))
+        {
+            <p role="alert" class="alert alert-warning">@error</p>
+        }
+        <div class="button-row mt-3">
+            <button type="button" class="btn btn-outline-secondary" @onclick="Stop">Player schließen</button>
+            <a class="btn btn-outline-primary" href="@OriginalUrl" target="_blank" rel="noopener noreferrer">Quelle öffnen</a>
+        </div>
+        <p class="form-text">Kein Bild? Prüfe, ob die Übertragung läuft. Du kannst die Quelle direkt öffnen oder den Player schließen und erneut laden.</p>
+    }
+</section>
+
+@code {
+    private TableTennisTvSettings settings = new();
+    private string source = "platform";
+    private bool loading = true, started, attachVideo, disposed;
+    private string? error;
+    private ElementReference video;
+    private IJSObjectReference? module;
+    private string SourceLabel => source == "camera" ? "Hallenkamera" : "YouTube / Twitch";
+    private string? CurrentUrl => source == "camera" ? TableTennisTvService.GetCameraUrl(settings.CameraUrl)
+        : TableTennisTvService.GetPlatformEmbed(settings.PlatformUrl, new Uri(Navigation.Uri).Host);
+    private string? OriginalUrl => source == "camera" ? CurrentUrl : settings.PlatformUrl;
+
+    protected override async Task OnInitializedAsync()
+    {
+        settings = await TvService.GetAsync();
+        source = settings.DefaultSource == "camera" ? "camera" : "platform";
+        loading = false;
+    }
+
+    private void Start() { started = true; error = null; attachVideo = source == "camera" && settings.CameraFormat == "hls"; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!attachVideo || disposed) return;
+        attachVideo = false;
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/table-tennis-tv.js");
+            if (disposed || !started || source != "camera") return;
+            error = await module.InvokeAsync<string?>("attach", video, CurrentUrl);
+        }
+        catch (JSException) { error = "Der Kamera-Player konnte nicht geladen werden. Bitte versuche es erneut."; }
+        if (!disposed) StateHasChanged();
+    }
+
+    private async Task Stop()
+    {
+        started = false;
+        attachVideo = false;
+        error = null;
+        if (module is not null) await module.InvokeVoidAsync("stop", video);
+    }
+
+    private async Task SwitchSource(string value)
+    {
+        if (source == value) return;
+        await Stop();
+        source = value;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        if (module is null) return;
+        try { await module.InvokeVoidAsync("stop", video); await module.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}

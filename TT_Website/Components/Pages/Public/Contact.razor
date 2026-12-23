@@ -1,8 +1,10 @@
 @page "/kontakt"
 
 @using TT_Website.Services
+@using TT_Website.Models
 
 @inject SiteSettingsService SiteSettingsService
+@inject ContentPageService ContentPageService
 
 <EditablePublicPageHeader Slug="kontakt"
                           Eyebrow="Kontakt"
@@ -11,24 +13,8 @@
                           CssClass="contact-hero"
                           ShowContent="true" />
 
-<section class="contact-layout">
-    <article class="content-card contact-intro-card">
-        <p class="eyebrow">TSV 1883 Bogen Tischtennis</p>
-        <h2>Vorbeikommen, mitspielen, kennenlernen.</h2>
-        <p>
-            Schreib uns, wenn du beim Training reinschnuppern möchtest oder Informationen zum Verein brauchst.
-            Neue Spielerinnen und Spieler sind herzlich willkommen.
-        </p>
-        <div class="button-row">
-            <a class="btn btn-primary" href="/training">Trainingszeiten ansehen</a>
-            @if (HasContactEmail)
-            {
-                <a class="btn btn-outline-primary" href="@MailToHref">
-                    E-Mail schreiben
-                </a>
-            }
-        </div>
-    </article>
+<section class="contact-layout @(chair.HasDetails ? "" : "contact-layout--club")">
+    <ChairContactCard Contact="chair" />
 
     <div class="contact-card-grid">
         <article class="content-card contact-card">
@@ -69,6 +55,7 @@
 </section>
 
 @code {
+    private ChairContact chair = new();
     private string contactEmail = "";
     private bool HasContactEmail => IsValidEmail(contactEmail);
 
@@ -77,6 +64,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        chair = await ContentPageService.GetChairContactAsync();
         contactEmail = await SiteSettingsService.GetValueAsync(SiteSettingsService.MemberApplicationRecipientEmail) ?? "";
     }
 

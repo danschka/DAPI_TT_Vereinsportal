@@ -8,11 +8,20 @@ public sealed class PageTable
 
     public string Name { get; set; } = "";
     public List<List<string>> Rows { get; set; } = [["", ""], ["", ""]];
+    // Older CMS entries have no chart type and keep their original representation until edited.
+    public ChartKind? ChartType { get; set; }
+    public int LabelColumn { get; set; }
+    public int ValueColumn { get; set; } = 1;
 
     public static List<List<string>> FromClipboard(string input)
     {
         var lines = input.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
         var rows = lines.Select(line => line.Split('\t').Select(cell => cell.Trim()).ToList()).ToList();
+        return PadRows(rows);
+    }
+
+    internal static List<List<string>> PadRows(List<List<string>> rows)
+    {
         var columns = rows.Max(row => row.Count);
         ValidateSize(rows, columns);
         foreach (var row in rows)
@@ -23,12 +32,13 @@ public sealed class PageTable
     public void Validate()
     {
         if (string.IsNullOrWhiteSpace(Name) || Name.Length > 120)
-            throw new InvalidDataException("Bitte einen Tabellennamen mit maximal 120 Zeichen eingeben.");
+            throw new InvalidDataException("Bitte einen Diagrammtitel mit maximal 120 Zeichen eingeben.");
         ValidateSize(Rows, Rows.FirstOrDefault()?.Count ?? 0);
         if (Rows[0].Any(string.IsNullOrWhiteSpace))
             throw new InvalidDataException("Bitte alle Spaltenüberschriften ausfüllen.");
         if (Rows.Any(row => row.Count != Rows[0].Count))
             throw new InvalidDataException("Bitte die Spaltenanzahl prüfen.");
+        if (ChartType.HasValue) _ = ChartData.Create(this);
     }
 
     private static void ValidateSize(List<List<string>> rows, int columns)

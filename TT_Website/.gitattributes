@@ -3,3 +3,4 @@
 *.timer text eol=lf
 *.conf text eol=lf
 *.ps1 text eol=crlf
+deploy.bat text eol=crlf

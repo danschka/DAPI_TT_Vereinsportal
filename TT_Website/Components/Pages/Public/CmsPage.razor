@@ -4,6 +4,7 @@
 @using TT_Website.Services
 @inject ContentPageService ContentPageService
 @inject IWebHostEnvironment Environment
+@inject AuthenticationStateProvider Authentication
 
 @if (contentPage is null)
 {
@@ -11,6 +12,7 @@
 }
 else
 {
+    <PageEditBar Page="contentPage" />
     <header class="plain-page-header">
         <p class="eyebrow">TSV 1883 Bogen Tischtennis</p>
         <h1>@contentPage.Title</h1>
@@ -28,7 +30,12 @@ else
         </section>
     }
 
-    <CmsContentBlocks Blocks="CmsContentParser.Parse(contentPage.Content)" />
+    <CmsContentBlocks Blocks="sections" />
+
+    @if (string.Equals(contentPage.Slug, "tischtennis-tv", StringComparison.OrdinalIgnoreCase))
+    {
+        <TableTennisTv @rendermode="InteractiveServer" />
+    }
 
     @if (contentPage.ShowMap)
     {
@@ -45,20 +52,38 @@ else
 
     <ContentGalleryGroups Groups="contentPage.GalleryGroups" />
 
-    @if (contentPage.Slug == "aktionen")
+    @if (footerCards.Count > 0)
     {
-        <ActionCards ParentId="contentPage.Id" />
+        <ActionCards Cards="footerCards" />
     }
 }
 
 @code {
     [Parameter] public string Slug { get; set; } = "";
     private ContentPage? contentPage;
+    private List<CmsContentBlock> sections = [];
+    private List<CmsContentBlock> footerCards = [];
     private bool HasVereinslokalFeatureImages => contentPage?.Slug == "vereinslokal"
         && StaticWebFileExists("/uploads/vereinslokal/restaurant-bei-anna-logo.jpg")
         && StaticWebFileExists("/uploads/vereinslokal/restaurant-bei-anna-team.jpg");
 
-    protected override async Task OnParametersSetAsync() => contentPage = await ContentPageService.GetBySlugAsync(Slug);
+    protected override async Task OnParametersSetAsync()
+    {
+        var viewer = (await Authentication.GetAuthenticationStateAsync()).User;
+        contentPage = await ContentPageService.GetBySlugAsync(Slug, viewer);
+        sections = CmsContentParser.Parse(contentPage?.Content).ToList();
+        footerCards = [];
+        if (contentPage?.Slug == "aktionen")
+        {
+            var canPreview = PageRoutes.CanPreview(viewer);
+            var children = (await ContentPageService.GetActionCardsAsync(contentPage.Id, canPreview)).ToDictionary(c => c.PageId);
+            sections = ActionCard.ForDisplay(sections, children, canPreview).ToList();
+            // Keep the final row of cards below any assigned galleries.
+            var start = sections.FindLastIndex(b => !b.StandaloneCard) + 1;
+            footerCards = sections.GetRange(start, sections.Count - start);
+            sections.RemoveRange(start, footerCards.Count);
+        }
+    }
 
     private bool StaticWebFileExists(string webPath) => WebFilePathValidator.Exists(Environment, webPath);
 

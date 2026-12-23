@@ -1,6 +1,12 @@
 @using TT_Website.Models
 @using TT_Website.Services
 @inject ContentPageService ContentPageService
+@inject AuthenticationStateProvider Authentication
+
+@if (page is not null)
+{
+    <PageEditBar Page="page" />
+}
 
 @if (RenderHero)
 {
@@ -32,8 +38,9 @@
     private List<CmsContentBlock> sections = [];
     protected override async Task OnParametersSetAsync()
     {
-        page = string.IsNullOrWhiteSpace(Slug) ? null : await ContentPageService.GetBySlugAsync(Slug);
+        var viewer = (await Authentication.GetAuthenticationStateAsync()).User;
+        page = string.IsNullOrWhiteSpace(Slug) ? null : await ContentPageService.GetBySlugAsync(Slug, viewer);
         sections = CmsContentParser.Parse(page?.Content)
-            .Where(x => x.TableId.HasValue || (ShowContent && !x.IsImage)).ToList();
+            .Where(x => x.HasComponent || ShowContent).ToList();
     }
 }

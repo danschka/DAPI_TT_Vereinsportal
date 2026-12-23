@@ -2,7 +2,7 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: clamp(1rem, 2vw, 1.65rem);
-    margin: 2rem 0;
+    margin: 1rem 0;
 }
 .action-tile {
     position: relative;
@@ -42,3 +42,5 @@
 }
 @media (max-width: 900px) { .action-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .action-grid { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 560px) { .action-grid { grid-template-columns: minmax(0, 1fr); } }
+.action-grid--inline { grid-template-columns: minmax(0, 1fr); margin: 0; }

@@ -194,6 +194,18 @@ Die Vorschau zeigt öffentliche Seiten über die IP. Sie sperrt Logins, Mitglied
 
 ## 4. Updates und Rollback
 
+### Windows-Start per Doppelklick
+
+Auf einem bereits eingerichteten Server mit HTTPS startet ein Doppelklick auf **`deploy.bat`** sofort das produktive Update mit den gespeicherten lokalen Projektdateien. Ein Git-Push ist dafür nicht nötig. Lokale Datenbankinhalte und Benutzeruploads bleiben vom Transfer ausgeschlossen. Für eine rein lokale Prüfung weiterhin `./deploy.ps1 -PublishOnly` verwenden.
+
+Der Starter nutzt Windows PowerShell oder PowerShell 7, das .NET-SDK, OpenSSH, `tar` und `curl.exe`. Er benötigt keine Windows-Administratorrechte. Der geprüfte Hostschlüssel muss bereits bekannt sein. SSH kann mehrmals nach der Passphrase für `%USERPROFILE%\.ssh\tt_bogen_ed25519` fragen. Für die Aktivierung kann zusätzlich das Linux-Passwort von `ttadmin` erforderlich sein.
+
+`deploy.ps1` baut und testet das Projekt mit `dotnet test`, veröffentlicht das Linux-Paket und prüft nach dem Upload die Prüfsumme. `-Activate` aktiviert genau diese Release-ID über das installierte `activate.sh` mit Sicherung und Schemaprüfung. Die Batchdatei gibt keine Migrationen frei.
+
+Mit `-VerifyDeployment` prüft der Starter anschließend den Dienst, das Ziel von `current` und die öffentliche Adresse `https://tischtennis-bogen.de/` einschließlich einer möglichen HTTPS-Weiterleitung zur Vorschauanmeldung. Schlägt erst die Nachkontrolle fehl, kann das neue Release bereits laufen. Vor einem erneuten Versuch die Ausgabe und den Dienststatus prüfen. Das Fenster wartet auf einen Tastendruck.
+
+### Manueller Start
+
 Auf Windows nach Freigabe des Updates:
 
 ```powershell

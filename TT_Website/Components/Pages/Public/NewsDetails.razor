@@ -25,7 +25,7 @@ else
             @foreach (var block in ContentBlocks)
             {
                 @if (!string.IsNullOrWhiteSpace(block.Heading)) { <h2>@block.Heading</h2> }
-                <p>@block.Text</p>
+                <SectionText Text="@block.Text" />
             }
         </div>
         <a class="news-detail__back" href="/news">← Zurück zu allen News</a>
