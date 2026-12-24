@@ -21,7 +21,7 @@
 }
 
 <section class="content-card form-card">
-    <h2>@(editMode ? "Mannschaft bearbeiten" : "Neue Mannschaft")</h2>
+    <h2 @ref="editorHeading" tabindex="-1">@(editMode ? "Mannschaft bearbeiten" : "Neue Mannschaft")</h2>
 
     <div class="mb-3">
         <label class="form-label">Name</label>
@@ -117,7 +117,7 @@
     else
     {
         <div class="table-responsive">
-            <table class="table table-striped align-middle">
+            <table class="table table-striped align-middle admin-records team-records">
         <thead>
             <tr>
                 <th>ID</th>
@@ -133,9 +133,9 @@
             @foreach (var team in teams)
             {
                 <tr>
-                    <td>@team.Id</td>
+                    <td data-label="ID">@team.Id</td>
                     <td>@team.Name</td>
-                    <td>@team.Category</td>
+                    <td data-label="Kategorie">@team.Category</td>
 
                     <td>
                         @if (team.IsActive)
@@ -151,7 +151,7 @@
                     <td>
                         @if (!string.IsNullOrWhiteSpace(team.MyTischtennisLeagueUrl))
                         {
-                            <a href="@team.MyTischtennisLeagueUrl" target="_blank">
+                            <a href="@team.MyTischtennisLeagueUrl" target="_blank" rel="noopener noreferrer">
                                 Öffnen
                             </a>
                         }
@@ -166,7 +166,7 @@
                     <td class="text-end">
                         <button type="button"
                                 class="btn btn-outline-primary btn-sm me-2"
-                                @onclick="() => StartEdit(team)">
+                                @onclick="async () => { StartEdit(team); await editorHeading.FocusAsync(); }">
                             Bearbeiten
                         </button>
 
@@ -185,6 +185,7 @@
 </section>
 
 @code {
+    private ElementReference editorHeading;
     private List<Team> teams = [];
 
     private Team currentTeam = new()

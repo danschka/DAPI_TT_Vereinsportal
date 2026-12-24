@@ -17,6 +17,13 @@ else
         <p class="eyebrow">TSV 1883 Bogen Tischtennis</p>
         <h1>@contentPage.Title</h1>
         @if (!string.IsNullOrWhiteSpace(contentPage.Summary)) { <p>@contentPage.Summary</p> }
+        @if (IsMembership)
+        {
+            <div class="button-row">
+                <a class="btn btn-primary" href="/mitglied-werden">Mitglied werden</a>
+                <a class="btn btn-outline-primary" href="/stammdatenaenderung">Stammdatenänderung | Kündigung</a>
+            </div>
+        }
     </header>
 
     @if (HasVereinslokalFeatureImages)
@@ -41,11 +48,11 @@ else
     {
         <section class="content-card">
             <div class="section-heading"><div><p class="eyebrow">Anfahrt</p><h2>Vereinslokal</h2>@if (!string.IsNullOrWhiteSpace(contentPage.MapAddress)) { <p>@contentPage.MapAddress</p> }</div></div>
-            <iframe class="map-embed" src="@GetMapUrl(contentPage)" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
+            <div class="optional-map"><p data-map-prompt>Für die Karte bitte externe Medien in den <a data-cookie-open href="#cookie-panel">Cookie-Einstellungen</a> erlauben.</p><iframe class="map-embed" hidden title="Anfahrtskarte" data-external-src="@GetMapUrl(contentPage)" loading="lazy" allowfullscreen referrerpolicy="no-referrer"></iframe></div>
         </section>
     }
 
-    @if (string.Equals(contentPage.Slug, "mitgliedschaft", StringComparison.OrdinalIgnoreCase))
+    @if (IsMembership)
     {
         <MemberDevelopmentChart />
     }
@@ -61,6 +68,7 @@ else
 @code {
     [Parameter] public string Slug { get; set; } = "";
     private ContentPage? contentPage;
+    private bool IsMembership => string.Equals(contentPage?.Slug, "mitgliedschaft", StringComparison.OrdinalIgnoreCase);
     private List<CmsContentBlock> sections = [];
     private List<CmsContentBlock> footerCards = [];
     private bool HasVereinslokalFeatureImages => contentPage?.Slug == "vereinslokal"

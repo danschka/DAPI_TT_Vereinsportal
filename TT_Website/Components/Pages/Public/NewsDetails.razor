@@ -12,29 +12,12 @@
 }
 else
 {
-    <article class="news-detail">
-        <header>
-            <p class="eyebrow">Vereinsnews · @post.CreatedAt.ToString("dd.MM.yyyy")</p>
-            <h1>@post.Title</h1>
-        </header>
-        @if (!string.IsNullOrWhiteSpace(post.ImagePath))
-        {
-            <img class="news-detail__image" src="@post.ImagePath" alt="@post.Title" />
-        }
-        <div class="news-detail__content">
-            @foreach (var block in ContentBlocks)
-            {
-                @if (!string.IsNullOrWhiteSpace(block.Heading)) { <h2>@block.Heading</h2> }
-                <SectionText Text="@block.Text" />
-            }
-        </div>
-        <a class="news-detail__back" href="/news">← Zurück zu allen News</a>
-    </article>
+    <NewsArticle Post="post" @rendermode="InteractiveServer" />
+    <a class="news-detail__back" href="/news">← Zurück zu allen News</a>
 }
 
 @code {
     [Parameter] public int Id { get; set; }
     private NewsPost? post;
-    private IReadOnlyList<CmsContentBlock> ContentBlocks => CmsContentParser.Parse(post?.Content).Where(x => !x.IsImage).ToList();
     protected override async Task OnParametersSetAsync() => post = await NewsService.GetPublishedByIdAsync(Id);
 }

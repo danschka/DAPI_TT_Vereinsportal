@@ -58,7 +58,7 @@
 
 <section class="admin-grid">
     <div class="content-card">
-        <h2>Seiteninhalt bearbeiten</h2>
+        <h2 @ref="editorHeading" tabindex="-1">Seiteninhalt bearbeiten</h2>
 
         <label class="form-label">Seite</label>
         <InputSelect class="form-select" @bind-Value="selectedEditPageId" @bind-Value:after="LoadSelectedPage" disabled="@(busy || isUploadingImage)">
@@ -368,7 +368,7 @@
     <h2>Seiten und Bildgruppen</h2>
 
     <div class="table-responsive">
-    <table class="table table-striped align-middle">
+    <table class="table table-striped align-middle admin-records page-records">
         <thead>
             <tr>
                 <th>Seite</th>
@@ -386,7 +386,7 @@
                         <span class="badge @(contentPageItem.IsActive ? "bg-success" : "bg-secondary")">@(contentPageItem.IsActive ? "Aktiv" : "Inaktiv")</span>
                         @if (contentPageItem.Parent is { IsActive: false }) { <small>Hauptseite inaktiv</small> }
                     </td>
-                    <td>
+                    <td class="record-galleries">
                         @foreach (var assignment in contentPageItem.GalleryGroups)
                         {
                             <span class="badge bg-secondary me-1">@assignment.GalleryGroup?.Name</span>
@@ -425,6 +425,16 @@
 </section>
 
 @code {
+    private ElementReference editorHeading;
+    private bool focusEditor;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusEditor) return;
+        focusEditor = false;
+        await editorHeading.FocusAsync();
+    }
+
     [SupplyParameterFromQuery(Name = "edit")] private int? EditId { get; set; }
     private int? lastEditId;
     private List<ContentPage> pages = [];
@@ -549,6 +559,7 @@
     {
         message = "";
         selectedEditPageId = page.Id;
+        focusEditor = true;
         chair = page.Slug == "kontakt" ? savedChair with { } : new();
         currentPage = new ContentPage
         {

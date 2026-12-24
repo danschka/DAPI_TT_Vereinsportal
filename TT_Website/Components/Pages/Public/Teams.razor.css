@@ -1,8 +1,11 @@
-﻿.card, .card-body { min-width: 0; }
+.row { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin-inline: 0; gap: 1rem; }
+.row .team-tile { width: auto; padding: 0; }
+.row .card { border-radius: .65rem; border-color: var(--line); }
+.card, .card-body { min-width: 0; }
 .card-title, .card-text { overflow-wrap: anywhere; }
-@media (max-width: 780px) {
-    .row { margin-right: 0; margin-left: 0; }
-    .row > div { width: 100%; padding-right: 0; padding-left: 0; }
+@media (max-width: 980px) { .row { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 620px) {
+    .row { grid-template-columns: minmax(0,1fr); }
     .card-body { padding: 1rem; }
     .btn { display: block; width: 100%; min-height: 44px; }
 }

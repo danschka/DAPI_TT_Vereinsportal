@@ -1,176 +1,159 @@
 @page "/stammdatenaenderung"
 @rendermode InteractiveServer
-
-@using System.Net.Mail
 @using TT_Website.Services
+@using Microsoft.JSInterop
+@inject MemberRequests Requests
+@inject MemberDeclarations Texts
+@inject IJSRuntime JS
 
-@inject EmailService EmailService
-
-<section class="page-hero compact">
+<div class="member-request">
+<header class="plain-page-header">
     <p class="eyebrow">Mitgliedschaft</p>
-    <h1>Stammdatenänderung</h1>
-    <p>
-        Teile uns Änderungen an Adresse, Telefonnummer, E-Mail-Adresse oder Zahlungsdaten direkt online mit.
-    </p>
-</section>
-
-<EditablePublicPageHeader Slug="stammdatenaenderung"
-                          Eyebrow="Mitgliedschaft"
-                          DefaultTitle="Änderung"
-                          RenderHero="false"
-                          ShowContent="true" />
-
-<section class="content-card form-card">
-    <p class="text-muted">
-        Bitte fülle die geänderten Daten möglichst vollständig aus. Die Angaben werden automatisch per E-Mail an den Verein gesendet.
-    </p>
-
-    <div class="form-row">
-        <div>
-            <label class="form-label">Anrede*</label>
-            <InputSelect class="form-select" @bind-Value="form.Salutation">
-                <option value="">Bitte wählen</option>
-                <option value="Herr">Herr</option>
-                <option value="Frau">Frau</option>
-                <option value="Divers">Divers</option>
-            </InputSelect>
+    <h1>Stammdatenänderung, Kündigung oder Fördermitgliedschaft</h1>
+    <p>Über dieses Formular kannst du uns Änderungen deiner persönlichen Daten mitteilen, deine Mitgliedschaft kündigen oder eine Fördermitgliedschaft beantragen.</p>
+</header>
+<EditablePublicPageHeader Slug="stammdatenaenderung" Eyebrow="Mitgliedschaft" DefaultTitle="Änderung" RenderHero="false" ShowContent="true" />
+<form id="member-submit" method="post" action="/stammdatenaenderung/eingang" hidden><AntiforgeryToken /></form>
+@if (receipt is not null)
+{
+    <section class="content-card" role="status">
+        <h2 tabindex="-1" id="request-step">Dein Anliegen ist eingegangen</h2>
+        <p>Vorgangsnummer <strong>@receipt.Id</strong><br />Eingang am @receipt.Time Uhr (Europe/Berlin)</p>
+        <p>Die Übermittlung an den Verein und deine Eingangsbestätigung wurden vorgemerkt. Der Verein prüft deine Angaben. Eine Änderung oder ein Vertragsende ist damit noch nicht bestätigt.</p>
+        <p class="portal-summary">@letter?.Text</p>
+        <button class="btn btn-primary" onclick="window.print()">Drucken oder als PDF speichern</button>
+    </section>
+}
+else if (letter is null)
+{
+    <section class="content-card form-card request-address">
+        <h2 id="request-step" tabindex="-1">Bisherige Mitgliedsdaten und Anschrift</h2>
+        <p>Mit * gekennzeichnete Felder sind Pflichtfelder.</p>
+        <div class="form-row">
+            <label>Anrede (optional)<InputSelect class="form-select" @bind-Value="form.Salutation">
+                <option value="">Bitte wählen</option><option>Herr</option><option>Frau</option><option>Divers</option>
+            </InputSelect></label>
         </div>
-        <div>
-            <label class="form-label">E-Mail*</label>
-            <InputText class="form-control" @bind-Value="form.Email" />
+        <MemberAddressFields Value="form.Current" />
+        <label class="visually-hidden" aria-hidden="true">Website<input tabindex="-1" autocomplete="off" @bind="form.Website" /></label>
+    </section>
+    <section class="content-card form-card" aria-labelledby="request-title">
+        <h2 id="request-title">Dein Anliegen</h2>
+        <p>Wähle mindestens ein Anliegen. Eine Stammdatenänderung lässt sich mit einem weiteren Anliegen kombinieren.</p>
+        <div class="request-options">
+            <div class="request-option">
+                <label class="request-choice">
+                    <InputCheckbox @bind-Value="form.Cancel" />
+                    <strong>@Texts.CancelTitle</strong>
+                    <span>@Texts.Cancel</span>
+                </label>
+                @if (form.Cancel)
+                {
+                    <div class="request-details form-row">
+                        <label>Kündigungstermin
+                            <InputSelect class="form-select" @bind-Value="form.Specific">
+                                <option value="false">Zum nächstmöglichen Zeitpunkt</option>
+                                <option value="true">Gewünschtes Kündigungsdatum</option>
+                            </InputSelect>
+                        </label>
+                        @if (form.Specific)
+                        {
+                            <label>Gewünschtes Kündigungsdatum *<InputDate class="form-control" @bind-Value="form.CancelOn" /></label>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="request-option">
+                <label class="request-choice">
+                    <InputCheckbox @bind-Value="form.Change" />
+                    <strong>@Texts.ChangeTitle</strong>
+                    <span>@Texts.Change</span>
+                </label>
+                @if (form.Change)
+                {
+                    <div class="request-details">
+                        <h3>Neue Mitgliedsdaten</h3>
+                        <p>Bitte nur die Angaben eintragen, die sich geändert haben.</p>
+                        <MemberAddressFields Value="form.Updated" Optional="true" />
+                    </div>
+                }
+            </div>
+            <div class="request-option">
+                <label class="request-choice">
+                    <InputCheckbox @bind-Value="form.Support" />
+                    <strong>@Texts.SupportTitle</strong>
+                    <span>@Texts.Support</span>
+                </label>
+                @if (form.Support)
+                {
+                    <div class="request-details">
+                        <label>Gewünschtes Änderungsdatum (optional)<InputDate class="form-control" @bind-Value="form.SupportOn" /></label>
+                    </div>
+                }
+            </div>
         </div>
-    </div>
-
-    <div class="form-row">
-        <div>
-            <label class="form-label">Vorname*</label>
-            <InputText class="form-control" @bind-Value="form.FirstName" />
+        <div class="request-notes">
+            <label for="request-notes">Weitere Informationen oder Anmerkungen <span>(optional)</span></label>
+            <textarea id="request-notes" class="form-control" rows="5" maxlength="2000" aria-describedby="notes-hint notes-count"
+                      @bind="form.Notes" @bind:event="oninput" placeholder="Was möchtest du uns noch mitteilen?"></textarea>
+            <small>
+                <span id="notes-hint">Bitte keine Passwörter oder vertraulichen Bankdaten eintragen.</span>
+                <span id="notes-count">@form.Notes.Length / 2000 Zeichen</span>
+            </small>
         </div>
-        <div>
-            <label class="form-label">Nachname*</label>
-            <InputText class="form-control" @bind-Value="form.LastName" />
+        <div class="request-actions">
+            <a href="/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutzerklärung</a>
+            <button type="button" class="btn btn-primary" @onclick="Review">Angaben überprüfen</button>
         </div>
-    </div>
-
-    <div class="form-row">
-        <div>
-            <label class="form-label">Telefon</label>
-            <InputText class="form-control" @bind-Value="form.Phone" />
+    </section>
+}
+else
+{
+    <section class="content-card form-card">
+        <h2 id="request-step" tabindex="-1">Angaben überprüfen</h2>
+        <p class="portal-summary">@letter.Text</p>
+        <p>Nach dem Absenden senden wir eine Eingangsbestätigung an @letter.Email. <a href="/datenschutz" target="_blank" rel="noopener noreferrer">Datenschutz</a></p>
+        <div class="button-row">
+            <button class="btn btn-outline-primary" disabled="@busy" @onclick="Back">Zurück und bearbeiten</button>
+            <button class="btn btn-primary" disabled="@busy" @onclick="Submit">@(busy ? "Wird übermittelt …" : form.Action)</button>
         </div>
-        <div>
-            <label class="form-label">Neue Adresse</label>
-            <InputText class="form-control" @bind-Value="form.Address" />
-        </div>
-    </div>
-
-    <label class="form-label">Änderung</label>
-    <InputTextArea class="form-control" @bind-Value="form.ChangeDetails" />
-
-    <label class="form-label">Mitteilung*</label>
-    <InputTextArea class="form-control textarea-lg" @bind-Value="form.Message" />
-
-    <div class="button-row">
-        <button class="btn btn-primary" type="button" @onclick="SubmitAsync">Änderung absenden</button>
-    </div>
-
-    @if (!string.IsNullOrWhiteSpace(statusMessage))
-    {
-        <div class="alert @statusClass">@statusMessage</div>
-    }
-</section>
-
+    </section>
+}
+@if (error != null) { <p class="alert alert-warning" role="alert">@error</p> }
+</div>
 @code {
-    private MasterDataChangeForm form = new();
-    private string statusMessage = "";
-    private string statusClass = "alert-info";
-
-    private async Task SubmitAsync()
+    [SupplyParameterFromQuery(Name="kuendigung")] public bool CancelNow { get; set; }
+    private readonly MemberRequest form = new();
+    private RequestLetter? letter;
+    private string? ticket, error;
+    private Receipt? receipt;
+    private bool busy, focus;
+    private record Receipt(Guid Id,string Time);
+    protected override void OnInitialized() => form.Cancel=CancelNow;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!Validate())
-            return;
-
-        TrimForm();
-
-        try
-        {
-            await EmailService.SendMasterDataChangeEmailAsync(
-                form.Salutation,
-                form.FirstName,
-                form.LastName,
-                form.Email,
-                form.Phone,
-                form.Address,
-                form.ChangeDetails,
-                form.Message);
-
-            statusMessage = "Deine Stammdatenänderung wurde erfolgreich per E-Mail versendet.";
-            statusClass = "alert-success";
-            form = new MasterDataChangeForm();
-        }
-        catch
-        {
-            statusMessage = "Die Angaben konnten aktuell nicht per E-Mail versendet werden. Bitte versuche es später erneut oder kontaktiere den Verein direkt.";
-            statusClass = "alert-warning";
-        }
+        if (focus) { focus=false; await JS.InvokeVoidAsync("memberStep"); }
     }
-
-    private bool Validate()
+    private void Back() { letter=null; error=null; ticket=null; focus=true; }
+    private void Review()
     {
-        if (string.IsNullOrWhiteSpace(form.Salutation) ||
-            string.IsNullOrWhiteSpace(form.FirstName) ||
-            string.IsNullOrWhiteSpace(form.LastName) ||
-            string.IsNullOrWhiteSpace(form.Email) ||
-            string.IsNullOrWhiteSpace(form.Message))
-        {
-            statusMessage = "Bitte fülle alle Pflichtfelder aus.";
-            statusClass = "alert-warning";
-            return false;
-        }
-
-        if (!IsValidEmail(form.Email))
-        {
-            statusMessage = "Bitte gib eine gültige E-Mail-Adresse ein.";
-            statusClass = "alert-warning";
-            return false;
-        }
-
-        return true;
+        error=form.Validate();
+        if (error!=null) return;
+        letter=form.Compose(Texts);
+        ticket=Requests.Review(form);
+        focus=true;
     }
-
-    private void TrimForm()
+    private async Task Submit()
     {
-        form.Salutation = form.Salutation.Trim();
-        form.FirstName = form.FirstName.Trim();
-        form.LastName = form.LastName.Trim();
-        form.Email = form.Email.Trim();
-        form.Phone = form.Phone.Trim();
-        form.Address = form.Address.Trim();
-        form.ChangeDetails = form.ChangeDetails.Trim();
-        form.Message = form.Message.Trim();
-    }
-
-    private static bool IsValidEmail(string email)
-    {
-        try
+        if (busy || ticket==null || receipt!=null) return;
+        busy=true;
+        try { receipt=await JS.InvokeAsync<Receipt>("memberSubmit",ticket); error=null; focus=true; }
+        catch (JSException ex)
         {
-            _ = new MailAddress(email);
-            return true;
+            error=ex.Message.Contains("rate-limit") ? "Zu viele Versuche. Bitte später erneut versuchen." :
+                ex.Message.Contains("expired") ? "Die Prüfung ist abgelaufen. Bitte zurückgehen und die Angaben erneut prüfen." :
+                "Der Eingang konnte nicht bestätigt werden. Bitte erneut versuchen oder den Verein kontaktieren.";
         }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private sealed class MasterDataChangeForm
-    {
-        public string Salutation { get; set; } = "";
-        public string FirstName { get; set; } = "";
-        public string LastName { get; set; } = "";
-        public string Email { get; set; } = "";
-        public string Phone { get; set; } = "";
-        public string Address { get; set; } = "";
-        public string ChangeDetails { get; set; } = "";
-        public string Message { get; set; } = "";
+        finally { busy=false; }
     }
 }

@@ -1,0 +1,52 @@
+@page "/admin/requests"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@using Microsoft.EntityFrameworkCore
+@using TT_Website.Services
+@using TT_Website.Models
+@inject TT_Website.Data.AppDbContext Db
+@inject MemberRequests Requests
+@inject PortalAdmin Admin
+<h1>Versandwarteschlange</h1>
+<p>Der Status zeigt die Annahme durch den Mailanbieter. Über die Bearbeitung entscheidet der Verein gesondert.</p>
+<div class="button-row"><button class="btn btn-outline-primary" @onclick="Load">Aktualisieren</button><a class="btn btn-link" href="/admin/settings">E-Mail-Einstellungen</a></div>
+@foreach (var entry in entries)
+{
+    <section class="content-card">
+        <strong>@PortalTime.Display(entry.Received) · @entry.Id</strong>
+        <p>Verein @(entry.ToClub ? "versendet" : "offen") · Bestätigung @(entry.ToMember ? "versendet" : "offen") · @entry.Attempts Versuche</p>
+        @if (entry.Completed == null)
+        {
+            <p>@entry.Problem Nächster Versuch @PortalTime.Display(entry.Next)</p>
+            <button class="btn btn-outline-primary" @onclick="() => Show(entry)">Eingang prüfen</button>
+            @if (entry.Attempts>0 && entry.Problem!=null) { <button class="btn btn-outline-primary" @onclick="() => Retry(entry)">Erneut vormerken</button> }
+            @if (selected==entry.Id) { <p class="portal-summary">@details</p> }
+        }
+    </section>
+}
+@if (entries.Count==0) { <p>Keine Einträge vorhanden.</p> }
+@code {
+    private List<MemberMessage> entries = [];
+    private Guid selected;
+    private string? details;
+    protected override Task OnInitializedAsync() => Load();
+    private async Task Load()
+    {
+        await Admin.Require();
+        selected=Guid.Empty;
+        entries=await Db.MemberMessages.AsNoTracking().OrderBy(x=>x.Completed!=null).ThenByDescending(x=>x.Received).ToListAsync();
+    }
+    private async Task Show(MemberMessage entry)
+    {
+        await Admin.Require();
+        selected=entry.Id;
+        try { details=Requests.Open(entry).Text; } catch { details="Bitte Data-Protection-Schlüssel prüfen."; }
+    }
+    private async Task Retry(MemberMessage entry)
+    {
+        await Admin.Require();
+        await Db.MemberMessages.Where(x=>x.Id==entry.Id && x.Next==entry.Next && x.Completed==null && x.Problem!=null)
+            .ExecuteUpdateAsync(s=>s.SetProperty(x=>x.Next,DateTime.UtcNow));
+        await Load();
+    }
+}

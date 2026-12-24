@@ -395,9 +395,9 @@ public class SiteSeedService
                 Fördernde Mitglieder beteiligen sich nicht aktiv innerhalb des Vereins, unterstützen jedoch die Ziele und den Zweck des Vereins durch regelmäßige oder unregelmäßige Beiträge, Sachleistungen oder Dienstleistungen.
                 """),
             "stammdatenaenderung" => (
-                "Teile uns Änderungen an Adresse, Kontakt- oder Bankdaten direkt online mit.",
+                "Teile uns Änderungen deiner Kontaktdaten oder deiner Mitgliedschaft mit.",
                 """
-                Wenn sich persönliche Daten wie Adresse, Telefonnummer, E-Mail-Adresse oder Bankverbindung ändern, bitten wir unsere Mitglieder, uns dies zeitnah mitzuteilen. Nur so können wir eine reibungslose Kommunikation sowie eine korrekte Verwaltung der Mitgliedsdaten gewährleisten.
+                Wenn sich persönliche Daten wie Adresse, Telefonnummer oder E-Mail-Adresse ändern, bitten wir unsere Mitglieder, uns dies zeitnah mitzuteilen. Nur so können wir eine reibungslose Kommunikation sowie eine korrekte Verwaltung der Mitgliedsdaten gewährleisten.
 
                 Nutze dafür bitte das Formular auf dieser Seite. Die Angaben werden automatisch per E-Mail an den Verein gesendet.
                 """),

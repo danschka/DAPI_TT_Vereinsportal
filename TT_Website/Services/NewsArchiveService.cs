@@ -34,7 +34,7 @@ public sealed class NewsArchiveService(DbContextOptions<AppDbContext> options, I
             .ThenByDescending(post => post.Id)
             .Skip(startIndex).Take(count).ToListAsync(cancellationToken);
         foreach (var post in posts)
-            if (WebFilePathValidator.GetExistingPath(environment, post.ImagePath) is null)
+            if (post.GalleryJson is null && WebFilePathValidator.GetExistingPath(environment, post.ImagePath) is null)
                 post.ImagePath = null;
         return (posts, total);
     }

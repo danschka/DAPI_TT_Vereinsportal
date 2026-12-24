@@ -1,0 +1,88 @@
+@using TT_Website.Services
+@inject Notifications Inbox
+@inject NoticeEvents Events
+@inject NavigationManager Nav
+@implements IDisposable
+
+@if (!Overview)
+{
+    <details class="notice-bell" @key="current">
+        <summary aria-label="@($"Benachrichtigungen, {Unread} ungelesen")" title="Benachrichtigungen">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="24" height="24" aria-hidden="true"><path d="M5 10a7 7 0 0 1 14 0v5l2 3H3l2-3zM10 21q2 2 4 0M12 1v2"/></svg>
+            @if (Unread > 0) { <b @key="Unread">@(Unread > 99 ? "99+" : Unread)</b> }
+        </summary>
+        <div class="notice-popup">
+            <strong>Benachrichtigungen · @Unread ungelesen</strong>
+            @Entries(items.Take(7))
+            @Actions
+            <a class="btn btn-link" href="/admin/notifications">Alle Benachrichtigungen anzeigen</a>
+        </div>
+    </details>
+}
+else
+{
+    <div class="button-row">
+        @foreach (var card in new[] { $"{Unread} ungelesen", $"{items.Count(n => n.Member && !n.Done)} offene Mitgliedsanträge", $"{items.Count(n => !n.Member && !n.Done)} offene News-Entwürfe" })
+        {
+            <strong class="content-card">@card</strong>
+        }
+    </div>
+    <div class="button-row">
+        @foreach (var f in new[] { "Alle", "Ungelesen", "Offene Vorgänge", "Mitgliedsanträge", "News-Entwürfe", "Erledigt" })
+        {
+            <button type="button" class="btn @(filter == f ? "btn-primary" : "btn-outline-primary")" @onclick="() => { filter = f; limit = 20; }">@f</button>
+        }
+        <button class="btn btn-outline-secondary" @onclick="() => reverse = !reverse">@(reverse ? "Älteste zuerst" : "Neueste zuerst")</button>
+        @Actions
+    </div>
+    <div class="content-card">
+        @Entries(Filtered.Take(limit))
+        @if (Filtered.Count() > limit) { <button class="btn btn-link" @onclick="() => limit += 20">Weitere anzeigen</button> }
+    </div>
+}
+
+@code {
+    [Parameter] public bool Overview { get; set; }
+    private List<Notice> items = [];
+    private int Unread => items.Count(n => n.Unread);
+    private string current = "", filter = "Alle";
+    private int limit = 20, generation;
+    private bool reverse, disposed;
+    private IEnumerable<Notice> Filtered => (reverse ? items.AsEnumerable().Reverse() : items).Where(n => filter switch
+    {
+        "Ungelesen" => n.Unread, "Offene Vorgänge" => !n.Done, "Mitgliedsanträge" => n.Member,
+        "News-Entwürfe" => !n.Member, "Erledigt" => n.Done, _ => true
+    });
+    private RenderFragment Actions => @<button class="btn btn-link" disabled="@(Unread == 0)" @onclick="() => Inbox.Read()">Alle als gelesen markieren</button>;
+    private RenderFragment Entries(IEnumerable<Notice> notices) => @<div class="notices">
+        @if (!notices.Any()) { <p>Keine Benachrichtigungen.</p> }
+        @foreach (var n in notices)
+        {
+            <a href="@n.Url" class="@(n.Unread ? "unread" : "")">
+                <strong>@(n.Member ? "✉" : "▧") @n.Title</strong>
+                <span>@n.Text</span><small>@n.When · @(n.Done ? "Erledigt" : n.Unread ? "Ungelesen" : "Offen")</small>
+            </a>
+        }
+    </div>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        current = Nav.Uri;
+        Nav.LocationChanged += Navigated;
+        Events.Changed += Changed;
+        await Reload();
+    }
+    private void Navigated(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        current = e.Location;
+        Changed();
+    }
+    private void Changed() => _ = InvokeAsync(async () => { if (!disposed) { await Reload(); StateHasChanged(); } });
+    private async Task Reload()
+    {
+        var request = ++generation;
+        var list = await Inbox.List();
+        if (request == generation) items = list;
+    }
+    public void Dispose() { disposed = true; Events.Changed -= Changed; Nav.LocationChanged -= Navigated; }
+}

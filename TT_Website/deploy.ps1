@@ -42,7 +42,7 @@ try {
     Write-Host "Erstelle und pruefe Linux-Release $releaseId ..."
     & dotnet publish $project -c Release -r linux-x64 --self-contained false -o $publish
     if ($LASTEXITCODE -ne 0) { throw 'Linux-Publish fehlgeschlagen.' }
-    foreach ($name in @('TT_Website.dll','TT_Website.deps.json','TT_Website.runtimeconfig.json','libe_sqlcipher.so')) {
+    foreach ($name in @('TT_Website.dll','TT_Website.deps.json','TT_Website.runtimeconfig.json','libe_sqlcipher.so','libSkiaSharp.so')) {
         if (!(Test-Path -LiteralPath (Join-Path $publish $name))) { throw "Publish unvollstaendig: $name" }
     }
     $files = Get-ChildItem -LiteralPath $publish -Recurse -Force -File
@@ -52,7 +52,7 @@ try {
     }
     if ($bad) { throw 'Daten, Secrets, Benutzeruploads oder Links im Publish gefunden; Transfer abgebrochen.' }
     $settings = Get-Content -LiteralPath (Join-Path $publish 'appsettings.json') -Raw | ConvertFrom-Json
-    if ($settings.AdminSettings.PasswordHash -or $settings.MemberSettings.PasswordHash -or $settings.PreviewAccess.PasswordHash -or $settings.EmailSettings.Password) {
+    if ($settings.AdminSettings.PasswordHash -or $settings.AdminSettings.Users -or $settings.MemberSettings.PasswordHash -or $settings.PreviewAccess.PasswordHash -or $settings.EmailSettings.Password -or $settings.Instagram.AppSecret -or $settings.Instagram.AccessToken) {
         throw 'Vertrauliche Einstellungen im Publish; Transfer abgebrochen.'
     }
     $archive = Join-Path $output 'app.tar.gz'

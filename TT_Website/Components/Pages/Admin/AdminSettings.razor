@@ -2,12 +2,10 @@
 @page "/admin/settings"
 @rendermode InteractiveServer
 
-@using System.Net.Mail
 @using TT_Website.Services
 
 @inject SiteSettingsService SiteSettingsService
 @inject EmailService EmailService
-@inject SmtpSettingsService SmtpSettingsService
 
 <h1>Einstellungen</h1>
 
@@ -24,8 +22,8 @@
 <section class="content-card settings-form">
     <h2>Allgemein</h2>
 
-    <label class="form-label">Ziel-E-Mail für Mitgliedsanträge und Stammdatenänderungen</label>
-    <InputText class="form-control" @bind-Value="memberApplicationEmail" />
+    <label class="form-label" for="mail-recipient">Ziel-E-Mail für Mitgliedsanträge und Mitgliederanliegen</label>
+    <InputText id="mail-recipient" type="email" class="form-control" @bind-Value="memberApplicationEmail" />
 
     <label class="form-label">Link zur Vereinsrangliste</label>
     <InputText class="form-control" @bind-Value="rankingUrl" />
@@ -35,54 +33,10 @@
     </div>
 </section>
 
-<section class="content-card">
-    <h2>E-Mail-Status</h2>
-
-    @if (emailStatus is null)
-    {
-        <p class="text-muted">Status wird geladen.</p>
-    }
-    else if (emailStatus.IsConfigured)
-    {
-        <div class="alert alert-success">@emailStatus.Message</div>
-    }
-    else
-    {
-        <div class="alert alert-warning">
-            <strong>@emailStatus.Message</strong>
-            <p class="mb-0">Fehlend oder ungültig: @string.Join(", ", emailStatus.Problems)</p>
-        </div>
-    }
-</section>
-
-<section class="content-card settings-form">
-    <h2>E-Mail-Versand (SMTP)</h2>
-    <p>Die Einstellungen gelten sofort nach dem Speichern. Die Ziel-E-Mail legst du oben unter „Allgemein“ fest.</p>
-    <label class="form-label" for="smtp-server">SMTP-Server</label>
-    <InputText id="smtp-server" class="form-control" @bind-Value="smtp.Server" placeholder="smtp.example.org" />
-    <label class="form-label" for="smtp-port">Port</label>
-    <InputNumber id="smtp-port" class="form-control" @bind-Value="smtp.Port" min="1" max="65535" />
-    <label class="form-label" for="smtp-security">Verschlüsselung</label>
-    <InputSelect id="smtp-security" class="form-control" @bind-Value="smtp.Security">
-        <option value="Auto">Automatisch (465: SSL/TLS, sonst STARTTLS)</option>
-        <option value="StartTls">STARTTLS (üblicherweise Port 587)</option>
-        <option value="SslOnConnect">SSL/TLS (üblicherweise Port 465)</option>
-    </InputSelect>
-    <label class="form-label" for="smtp-from">Absender-E-Mail</label>
-    <InputText id="smtp-from" class="form-control" type="email" @bind-Value="smtp.FromEmail" />
-    <label class="form-label" for="smtp-name">Absendername</label>
-    <InputText id="smtp-name" class="form-control" @bind-Value="smtp.FromName" />
-    <label class="form-label" for="smtp-user">SMTP-Benutzername</label>
-    <InputText id="smtp-user" class="form-control" autocomplete="off" @bind-Value="smtp.Username" />
-    <label class="form-label" for="smtp-password">SMTP-Passwort / App-Passwort</label>
-    <InputText id="smtp-password" class="form-control" type="password" autocomplete="new-password" @bind-Value="smtp.Password" aria-describedby="smtp-password-help" />
-    <p id="smtp-password-help" class="text-muted">@(hasSmtpPassword ? "Ein Passwort ist hinterlegt. Leer lassen, um es beizubehalten." : "Noch kein Passwort hinterlegt.") Das Passwort wird verschlüsselt gespeichert und nicht wieder angezeigt.</p>
-    <div class="button-row">
-        <button class="btn btn-primary" type="button" disabled="@smtpBusy" @onclick="SaveSmtp">SMTP-Einstellungen speichern</button>
-        <button class="btn btn-outline-primary" type="button" disabled="@smtpBusy" @onclick="SendTestEmail">@(smtpBusy ? "Bitte warten …" : "Test-E-Mail senden")</button>
-    </div>
-    <p class="text-muted">Die Test-E-Mail wird mit den gespeicherten Einstellungen an die gespeicherte Ziel-E-Mail gesendet. Änderungen bitte vorher speichern.</p>
-</section>
+@if (settingsLoaded)
+{
+    <EmailSettingsForm Recipient="@savedRecipient" />
+}
 
 <section class="content-card">
     <div class="section-heading">
@@ -96,7 +50,7 @@
     </div>
 
     <div class="table-responsive">
-        <table class="table table-striped align-middle">
+        <table class="table table-striped align-middle admin-records development-records">
             <thead>
                 <tr>
                     <th>Datum</th>
@@ -109,10 +63,10 @@
                 {
                     <tr>
                         <td>
-                            <InputDate class="form-control" @bind-Value="entry.Date" />
+                            <InputDate aria-label="Datum" class="form-control" @bind-Value="entry.Date" />
                         </td>
                         <td>
-                            <InputNumber class="form-control" @bind-Value="entry.Value" />
+                            <InputNumber aria-label="Mitgliederzahl" class="form-control" @bind-Value="entry.Value" />
                         </td>
                         <td class="text-end">
                             <button class="btn btn-outline-secondary btn-sm" type="button" @onclick="() => RemoveMemberDevelopmentEntry(entry)">
@@ -138,80 +92,23 @@
     private string message = "";
     private string messageClass = "alert-success";
     private List<MemberDevelopmentFormEntry> memberDevelopmentEntries = [];
-    private EmailConfigurationStatus? emailStatus;
-    private SmtpConfiguration smtp = new();
-    private bool hasSmtpPassword;
-    private bool smtpBusy;
+    private string savedRecipient = "";
     private bool settingsLoaded;
 
     protected override async Task OnInitializedAsync()
     {
-        var storedEmail = await SiteSettingsService.GetValueAsync(SiteSettingsService.MemberApplicationRecipientEmail) ?? "";
-        memberApplicationEmail = IsValidEmail(storedEmail) ? storedEmail : "";
+        memberApplicationEmail = savedRecipient = await EmailService.GetRecipientEmailAsync();
         rankingUrl = await SiteSettingsService.GetValueAsync(SiteSettingsService.RankingUrl) ?? "";
         memberDevelopmentEntries = (await SiteSettingsService.GetMemberDevelopmentAsync())
             .Select(x => new MemberDevelopmentFormEntry { Date = x.Date, Value = x.Value })
             .ToList();
-        emailStatus = await EmailService.GetConfigurationStatusAsync();
-        await LoadSmtp();
         settingsLoaded = true;
-    }
-
-    private async Task LoadSmtp()
-    {
-        try
-        {
-            smtp = await SmtpSettingsService.GetAsync();
-            hasSmtpPassword = !string.IsNullOrEmpty(smtp.Password);
-            smtp.Password = "";
-        }
-        catch (InvalidOperationException ex)
-        {
-            SetMessage(ex.Message, "alert-warning");
-        }
-    }
-
-    private async Task SaveSmtp()
-    {
-        if (smtpBusy) return;
-        smtpBusy = true;
-        try
-        {
-            await SmtpSettingsService.SaveAsync(smtp);
-            await LoadSmtp();
-            emailStatus = await EmailService.GetConfigurationStatusAsync();
-            SetMessage("SMTP-Einstellungen wurden gespeichert.", "alert-success");
-        }
-        catch (InvalidOperationException ex)
-        {
-            SetMessage(ex.Message, "alert-warning");
-        }
-        finally
-        {
-            smtp.Password = "";
-            smtpBusy = false;
-        }
-    }
-
-    private async Task SendTestEmail()
-    {
-        if (smtpBusy) return;
-        smtpBusy = true;
-        try
-        {
-            await EmailService.SendTestEmailAsync();
-            SetMessage("Test-E-Mail wurde an die gespeicherte Ziel-E-Mail versendet.", "alert-success");
-        }
-        catch (InvalidOperationException ex)
-        {
-            SetMessage(ex.Message, "alert-warning");
-        }
-        finally { smtpBusy = false; }
     }
 
     private async Task SaveSettings()
     {
-        if (!string.IsNullOrWhiteSpace(memberApplicationEmail) && !IsValidEmail(memberApplicationEmail))
+        memberApplicationEmail = memberApplicationEmail.Trim();
+        if (memberApplicationEmail.Length > 0 && !EmailSettingsService.IsValidEmail(memberApplicationEmail))
         {
             SetMessage("Bitte eine gültige Ziel-E-Mail-Adresse eintragen.", "alert-warning");
             return;
@@ -219,7 +116,7 @@
 
         await SiteSettingsService.SetValueAsync(SiteSettingsService.MemberApplicationRecipientEmail, memberApplicationEmail);
         await SiteSettingsService.SetValueAsync(SiteSettingsService.RankingUrl, rankingUrl);
-        emailStatus = await EmailService.GetConfigurationStatusAsync();
+        savedRecipient = await EmailService.GetRecipientEmailAsync();
         SetMessage("Einstellungen wurden gespeichert.", "alert-success");
     }
 
@@ -265,19 +162,6 @@
     {
         message = value;
         messageClass = cssClass;
-    }
-
-    private static bool IsValidEmail(string value)
-    {
-        try
-        {
-            _ = new MailAddress(value);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
     }
 
     private sealed class MemberDevelopmentFormEntry

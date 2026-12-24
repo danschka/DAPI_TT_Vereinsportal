@@ -2040,6 +2040,7 @@ body { background: #fff; }
 .club-header__top { max-height:90px; }
 .club-nav__item { position: relative; display: flex; }
 @media (min-width: 1281px) {
+    .club-nav__inner:has(.page-directory) .club-nav__link { padding-inline: .5rem; }
     .club-nav__item { min-width: 0; }
     .club-nav__item .club-nav__link { overflow: hidden; }
     .club-nav__item .club-nav__link span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

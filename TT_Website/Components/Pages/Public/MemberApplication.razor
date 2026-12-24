@@ -12,6 +12,7 @@
     <p class="eyebrow">Mitgliedschaft</p>
     <h1>Mitglied werden</h1>
     <p>Schick uns deine Daten. Der Verein meldet sich anschließend bei dir.</p>
+    <a class="btn btn-outline-primary" href="/stammdatenaenderung">Stammdatenänderung | Kündigung</a>
 </header>
 
 <EditablePublicPageHeader Slug="aufnahmeerklaerung"
@@ -23,34 +24,34 @@
 <section class="content-card form-card">
     <div class="form-row">
         <div>
-            <label class="form-label">Vorname</label>
-            <InputText class="form-control" @bind-Value="application.FirstName" />
+            <label for="application-FirstName" class="form-label">Vorname</label>
+            <InputText id="application-FirstName" autocomplete="given-name" type="text" class="form-control" @bind-Value="application.FirstName" />
         </div>
         <div>
-            <label class="form-label">Nachname</label>
-            <InputText class="form-control" @bind-Value="application.LastName" />
-        </div>
-    </div>
-
-    <div class="form-row">
-        <div>
-            <label class="form-label">E-Mail</label>
-            <InputText class="form-control" @bind-Value="application.Email" />
-        </div>
-        <div>
-            <label class="form-label">Telefon</label>
-            <InputText class="form-control" @bind-Value="application.Phone" />
+            <label for="application-LastName" class="form-label">Nachname</label>
+            <InputText id="application-LastName" autocomplete="family-name" type="text" class="form-control" @bind-Value="application.LastName" />
         </div>
     </div>
 
     <div class="form-row">
         <div>
-            <label class="form-label">Geburtsdatum</label>
-            <InputDate class="form-control" @bind-Value="application.BirthDate" />
+            <label for="application-Email" class="form-label">E-Mail</label>
+            <InputText id="application-Email" autocomplete="email" type="email" class="form-control" @bind-Value="application.Email" />
         </div>
         <div>
-            <label class="form-label">Adresse</label>
-            <InputText class="form-control" @bind-Value="application.Address" />
+            <label for="application-Phone" class="form-label">Telefon</label>
+            <InputText id="application-Phone" autocomplete="tel" type="tel" class="form-control" @bind-Value="application.Phone" />
+        </div>
+    </div>
+
+    <div class="form-row">
+        <div>
+            <label for="application-BirthDate" class="form-label">Geburtsdatum</label>
+            <InputDate id="application-BirthDate" autocomplete="bday" class="form-control" @bind-Value="application.BirthDate" />
+        </div>
+        <div>
+            <label for="application-Address" class="form-label">Adresse</label>
+            <InputText id="application-Address" autocomplete="street-address" type="text" class="form-control" @bind-Value="application.Address" />
         </div>
     </div>
 
@@ -104,7 +105,7 @@
         }
         catch
         {
-            SetMessage("Dein Antrag wurde gespeichert. Der E-Mail-Versand ist aktuell noch nicht eingerichtet.", "alert-warning");
+            SetMessage("Dein Antrag wurde gespeichert. Der E-Mail-Versand konnte nicht bestätigt werden. Bitte reiche den Antrag nicht erneut ein.", "alert-warning");
         }
 
         application = CreateEmptyApplication();

@@ -2,6 +2,9 @@
 .member-chart-plot svg { display: block; }
 .member-line-chart__axis, .member-line-chart__grid { vector-effect: non-scaling-stroke; }
 .member-chart-value {
+    white-space: nowrap;
+    font-weight: 600;
+    width: max-content;
     position: absolute;
     right: calc(100% - 40 / 1160 * 100% + .5rem);
     transform: translateY(-50%);

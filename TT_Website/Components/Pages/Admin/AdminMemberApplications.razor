@@ -1,5 +1,7 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
 @page "/admin/member-applications"
+@page "/admin/member-applications/{Id:int}"
+@inject Notifications Notices
 @rendermode InteractiveServer
 
 @using TT_Website.Models
@@ -24,7 +26,7 @@
     <div class="section-heading">
         <div>
             <h2>Anträge</h2>
-            <span>@applications.Count Antrag@(applications.Count == 1 ? "" : "e")</span>
+            <span>@applications.Count @(applications.Count == 1 ? "Antrag" : "Anträge")</span>
         </div>
     </div>
 
@@ -35,7 +37,8 @@
     else
     {
         <div class="admin-list">
-            @foreach (var application in applications)
+            @if (Id > 0) { <a href="/admin/member-applications">Alle Anträge</a> }
+            @foreach (var application in applications.Where(a => Id == 0 || Id == a.Id))
             {
                 <article class="admin-list-item">
                     <div class="admin-list-body">
@@ -76,6 +79,11 @@
                     </div>
 
                     <div class="button-row admin-list-actions">
+                        @if (application.CompletedAt is null)
+                        {
+                            <button class="btn btn-primary" @onclick="() => Complete(application.Id)">Als erledigt markieren</button>
+                        }
+                        else { <span>Erledigt von @application.CompletedBy</span> }
                         <button class="btn btn-outline-secondary" type="button" @onclick="() => DeleteApplication(application.Id)">
                             Löschen
                         </button>
@@ -90,14 +98,22 @@
     private List<MembershipApplication> applications = [];
     private string message = "";
 
-    protected override async Task OnInitializedAsync()
+    [Parameter] public int Id { get; set; }
+    private async Task Complete(int id)
     {
+        message = await Notices.Complete(id) ? "Antrag erledigt." : "Antrag bereits bearbeitet.";
+        await LoadApplications();
+    }
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Id > 0) await Notices.Read("member-" + Id);
         await LoadApplications();
     }
 
     private async Task LoadApplications()
     {
         applications = await MemberApplicationService.GetAllAsync();
+        if (Id > 0 && !applications.Any(a => a.Id == Id)) message = "Antrag nicht mehr verfügbar.";
     }
 
     private async Task DeleteApplication(int id)

@@ -9,18 +9,20 @@ public record EmailConfigurationStatus(
     string Message,
     IReadOnlyList<string> Problems);
 
-public class EmailService
+public class EmailService : IRequestDelivery
 {
     private readonly IConfiguration _configuration;
-    private readonly SmtpSettingsService _smtpSettings;
+    private readonly EmailSettingsService _emailSettings;
     private readonly SiteSettingsService _siteSettingsService;
+    private readonly GraphMailSender _graph;
 
     public EmailService(
         IConfiguration configuration,
-        SiteSettingsService siteSettingsService, SmtpSettingsService smtpSettings)
+        SiteSettingsService siteSettingsService, EmailSettingsService emailSettings, GraphMailSender graph)
     {
         _configuration = configuration;
-        _smtpSettings = smtpSettings;
+        _emailSettings = emailSettings;
+        _graph = graph;
         _siteSettingsService = siteSettingsService;
     }
 
@@ -82,9 +84,9 @@ Eingereicht am: {DateTime.Now:dd.MM.yyyy HH:mm}";
     {
         try
         {
-            var settings = await _smtpSettings.GetAsync();
-            var problems = SmtpSettingsService.Validate(settings);
-            if (!IsValidEmail(await GetRecipientEmailAsync())) problems.Add("Ziel-E-Mail");
+            var settings = await _emailSettings.GetAsync();
+            var problems = EmailSettingsService.Validate(settings);
+            if (!EmailSettingsService.IsValidEmail(await GetRecipientEmailAsync())) problems.Add("Ziel-E-Mail");
             return problems.Count == 0
                 ? new(true, "E-Mail-Versand ist vollständig konfiguriert. Die Verbindung kann mit einer Test-E-Mail geprüft werden.", [])
                 : new(false, "E-Mail-Versand ist noch nicht vollständig konfiguriert.", problems);
@@ -97,27 +99,43 @@ Eingereicht am: {DateTime.Now:dd.MM.yyyy HH:mm}";
 
     private async Task<EmailSettings> GetValidatedSettingsAsync()
     {
-        var settings = await _smtpSettings.GetAsync();
-        var problems = SmtpSettingsService.Validate(settings);
+        var settings = await _emailSettings.GetAsync();
+        var problems = EmailSettingsService.Validate(settings);
         var recipient = await GetRecipientEmailAsync();
-        if (!IsValidEmail(recipient)) problems.Add("Ziel-E-Mail");
+        if (!EmailSettingsService.IsValidEmail(recipient)) problems.Add("Ziel-E-Mail");
         if (problems.Count > 0)
             throw new InvalidOperationException("E-Mail-Versand ist nicht vollständig konfiguriert: " + string.Join(", ", problems));
         return new(settings, recipient);
     }
 
+    public async Task SendRequestAsync(RequestLetter letter, DateTime received, bool confirmation, CancellationToken ct)
+    {
+        if (!EmailSettingsService.IsValidEmail(letter.Email) || letter.Subject.Any(char.IsControl))
+            throw new InvalidOperationException("Ungültige Kopfdaten.");
+        var settings = await GetValidatedSettingsAsync();
+        if (confirmation) settings = settings with { ToEmail = letter.Email };
+        var subject = confirmation ? $"TSV 1883 Bogen – Eingangsbestätigung – {letter.Id}" : letter.Subject;
+        await SendPlainTextEmailAsync(settings, subject, letter.Body(received, confirmation), ct);
+    }
+
     public async Task SendTestEmailAsync()
     {
         await SendPlainTextEmailAsync(await GetValidatedSettingsAsync(), "Test-E-Mail – TT Vereinsportal",
-            "Der SMTP-Versand des TT Vereinsportals funktioniert. Diese Nachricht wurde über den Adminbereich angefordert.");
+            "Diese Testnachricht wurde über den Adminbereich des TT Vereinsportals angefordert.");
     }
 
-    private static async Task SendPlainTextEmailAsync(EmailSettings settings, string subject, string body)
+    private async Task SendPlainTextEmailAsync(EmailSettings settings, string subject, string body, CancellationToken ct = default)
     {
-        var smtp = settings.Smtp;
+        if (settings.Delivery.Provider == EmailProvider.MicrosoftGraph)
+        {
+            await _graph.SendAsync(settings.Delivery.Graph, settings.ToEmail, subject, body, ct);
+            return;
+        }
+
+        var smtp = settings.Delivery;
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(smtp.FromName, smtp.FromEmail));
-        message.To.Add(new MailboxAddress("Verein", settings.ToEmail));
+        message.To.Add(new MailboxAddress("", settings.ToEmail));
         message.Subject = subject;
         message.Body = new TextPart("plain") { Text = body };
         using var client = new SmtpClient { Timeout = 15000 };
@@ -129,10 +147,12 @@ Eingereicht am: {DateTime.Now:dd.MM.yyyy HH:mm}";
         };
         try
         {
-            await client.ConnectAsync(smtp.Server, smtp.Port, security);
-            await client.AuthenticateAsync(smtp.Username, smtp.Password);
-            await client.SendAsync(message);
-            await client.DisconnectAsync(true);
+            await client.ConnectAsync(smtp.Server, smtp.Port, security, ct);
+            await client.AuthenticateAsync(smtp.Username, smtp.Password, ct);
+            await client.SendAsync(message, ct);
+            // SMTP already accepted the message. An interrupted QUIT must not trigger resending.
+            try { await client.DisconnectAsync(true, ct); }
+            catch (Exception ex) when (ex is IOException or MailKit.ProtocolException or OperationCanceledException or MailKit.CommandException) { }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -141,14 +161,11 @@ Eingereicht am: {DateTime.Now:dd.MM.yyyy HH:mm}";
         }
     }
 
-    private async Task<string> GetRecipientEmailAsync()
+    public async Task<string> GetRecipientEmailAsync()
     {
         var stored = await _siteSettingsService.GetValueAsync(SiteSettingsService.MemberApplicationRecipientEmail);
-        return IsValidEmail(stored) ? stored! : _configuration["EmailSettings:ToEmail"] ?? "";
+        return EmailSettingsService.IsValidEmail(stored) ? stored! : _configuration["EmailSettings:ToEmail"] ?? "";
     }
 
-    private static bool IsValidEmail(string? value) =>
-        !string.IsNullOrWhiteSpace(value) && System.Net.Mail.MailAddress.TryCreate(value, out var address) && address.Address == value;
-
-    private sealed record EmailSettings(SmtpConfiguration Smtp, string ToEmail);
+    private sealed record EmailSettings(EmailDeliverySettings Delivery, string ToEmail);
 }

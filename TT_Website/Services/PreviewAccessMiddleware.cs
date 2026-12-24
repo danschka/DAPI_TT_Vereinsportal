@@ -26,7 +26,7 @@ public sealed class PreviewAccessMiddleware(RequestDelegate next)
             return Task.CompletedTask;
         });
 
-        if (context.Request.Path == "/preview-login" ||
+        if (context.Request.Path == "/preview-login" || context.Request.Path == "/instagram/connect" || context.Request.Path == "/instagram/callback" ||
             (context.Request.Path == "/health/ready" &&
              context.Connection.RemoteIpAddress is { } address && IPAddress.IsLoopback(address)))
         {

@@ -19,10 +19,10 @@
         <ItemContent>
             <div class="news-archive__row" @key="post.Id">
                 <a class="news-archive__article" href="@($"/news/{post.Id}")">
-                    <img src="@(post.ImagePath ?? "/vereinslogo.png")" alt="" loading="lazy" />
+                    <img src="@(post.Photos.FirstOrDefault()?.Thumbnail ?? "/vereinslogo.png")" alt="" loading="lazy" />
                     <div>
                         <time datetime="@post.CreatedAt.ToString("yyyy-MM-dd")">@post.CreatedAt.ToString("dd.MM.yyyy")</time>
-                        <h2>@post.Title</h2>
+                        <NewsBadge Post="post" /><h2>@post.Title</h2>
                         <p>@NewsTeaser.Create(post.Content, 180)</p>
                         <span>Weiterlesen →</span>
                     </div>

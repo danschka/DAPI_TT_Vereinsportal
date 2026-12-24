@@ -110,7 +110,7 @@
 </section>
 
 <section class="content-card form-card">
-    <h2>@(editingGroupId.HasValue ? "Gruppe bearbeiten" : "Neue Gruppe")</h2>
+    <h2 @ref="editorHeading" tabindex="-1">@(editingGroupId.HasValue ? "Gruppe bearbeiten" : "Neue Gruppe")</h2>
 
     <label class="form-label">Gruppenname</label>
     <InputText class="form-control" @bind-Value="groupName" placeholder="Gruppenname, z. B. Weihnachtsmarkt" />
@@ -180,7 +180,7 @@
                         </div>
 
                         <div class="button-row">
-                            <button class="btn btn-outline-primary" type="button" @onclick="() => StartGroupEdit(group)">
+                            <button class="btn btn-outline-primary" type="button" @onclick="async () => { StartGroupEdit(group); await editorHeading.FocusAsync(); }">
                                 Bearbeiten
                             </button>
                             <button class="btn btn-outline-secondary" type="button" @onclick="() => DeleteGroup(group.Id)">
@@ -260,6 +260,7 @@
 </section>
 
 @code {
+    private ElementReference editorHeading;
     private List<GalleryImage> images = [];
     private List<GalleryGroup> groups = [];
     private Dictionary<int, int> selectedImageIds = [];

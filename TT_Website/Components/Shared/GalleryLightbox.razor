@@ -1,0 +1,54 @@
+@using TT_Website.Models
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+<dialog class="portal-box" @ref="dialog" aria-label="@title" @onkeydown="Key" @onclose="Clear"
+        @ontouchstart="Start" @ontouchend="End">
+    @if (images.Count > 0)
+    {
+        var current = images[index];
+        <div class="gallery-lightbox__content">
+            <button type="button" class="gallery-lightbox__close" aria-label="Schließen" autofocus @onclick="Close">×</button>
+            @if (images.Count > 1)
+            {
+                <button class="gallery-lightbox__nav gallery-lightbox__nav--previous" type="button" aria-label="Vorheriges Bild" @onclick="() => Move(-1)">❮</button>
+                <button class="gallery-lightbox__nav gallery-lightbox__nav--next" type="button" aria-label="Nächstes Bild" @onclick="() => Move(1)">❯</button>
+            }
+            <figure><img src="@current.ImagePath" alt="@current.Title" />
+                <figcaption><span>@current.Title
+                    @if (current.VideoUrl != null) { <a href="@current.VideoUrl" target="_blank" rel="noopener noreferrer">▶ Auf Instagram ansehen</a> }
+                </span><span aria-live="polite">@(index+1) / @images.Count</span></figcaption>
+            </figure>
+        </div>
+    }
+</dialog>
+@code {
+    private ElementReference dialog;
+    private List<GalleryWidgetImage> images = [];
+    private int index;
+    private string title = "";
+    private double startX, startY;
+    private bool open;
+    public Task Show(string heading, List<GalleryWidgetImage> items, int position)
+    {
+        title = heading;
+        images = items;
+        index = position;
+        open = true;
+        return InvokeAsync(StateHasChanged);
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (open) { open = false; await JS.InvokeVoidAsync("portalLightbox.show",dialog); }
+    }
+    private void Clear() => images = [];
+    private async Task Close() { await JS.InvokeVoidAsync("portalLightbox.close",dialog); Clear(); }
+    private void Move(int delta) { if (images.Count > 0) index = (index + images.Count + delta) % images.Count; }
+    private void Key(KeyboardEventArgs e) { if (e.Key == "ArrowLeft") Move(-1); if (e.Key == "ArrowRight") Move(1); }
+    private void Start(TouchEventArgs e) { if (e.Touches.Length == 1) { startX = e.Touches[0].ClientX; startY = e.Touches[0].ClientY; } }
+    private void End(TouchEventArgs e)
+    {
+        if (e.ChangedTouches.Length != 1) return;
+        var dx = e.ChangedTouches[0].ClientX - startX;
+        if (Math.Abs(dx) > 48 && Math.Abs(dx) > Math.Abs(e.ChangedTouches[0].ClientY - startY)) Move(dx < 0 ? 1 : -1);
+    }
+}

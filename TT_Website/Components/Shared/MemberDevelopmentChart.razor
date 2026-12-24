@@ -20,7 +20,7 @@
     }
     else
     {
-        <div class="member-line-chart" aria-label="Liniendiagramm der Mitgliederentwicklung">
+        <div class="member-line-chart" tabindex="0" role="region" style="--plot-width:@(Math.Max(240,entries.Count * 39))px" aria-label="Liniendiagramm der Mitgliederentwicklung">
             <div class="member-chart-plot" style="--label-width:@(axisMaximum.ToString().Length)ch">
             <svg viewBox="0 0 1160 360" role="img" preserveAspectRatio="none">
                 <title>Mitgliederentwicklung von 2014 bis heute</title>
@@ -84,6 +84,18 @@
             </div>
         </div>
 
+        <details class="chart-values">
+            <summary>Mitgliederzahlen als Tabelle anzeigen</summary>
+            <table class="table">
+                <thead><tr><th>Stand</th><th>Mitglieder</th></tr></thead>
+                <tbody>
+                    @foreach (var entry in entries)
+                    {
+                        <tr><td>@entry.Date.ToString("dd.MM.yyyy")</td><td>@entry.Value</td></tr>
+                    }
+                </tbody>
+            </table>
+        </details>
         <p class="member-chart-note">
             Die Punkte markieren die gespeicherten Stände. Beim Antippen oder Überfahren eines Punktes werden Datum und Mitgliederzahl angezeigt.
         </p>

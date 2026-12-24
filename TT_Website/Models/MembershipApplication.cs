@@ -1,4 +1,4 @@
-﻿namespace TT_Website.Models;
+namespace TT_Website.Models;
 
 public class MembershipApplication
 {
@@ -15,5 +15,7 @@ public class MembershipApplication
     public bool PrivacyPolicyAccepted { get; set; }
     public DateTime? PrivacyPolicyAcceptedAt { get; set; }
 
+    public DateTime? CompletedAt { get; set; }
+    public string? CompletedBy { get; set; }
     public DateTime SubmittedAt { get; set; } = DateTime.Now;
 }

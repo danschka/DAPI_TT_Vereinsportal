@@ -1,0 +1,17 @@
+@using TT_Website.Services
+<div class="form-row">
+    <label>@Label("Vorname")<InputText autocomplete="@Auto("given-name")" class="form-control" maxlength="160" @bind-Value="Value.First" /></label>
+    <label>@Label("Nachname")<InputText autocomplete="@Auto("family-name")" class="form-control" maxlength="160" @bind-Value="Value.Last" /></label>
+    <label>@Label("Straße")<InputText class="form-control" maxlength="160" @bind-Value="Value.Street" /></label>
+    <label>@Label("Hausnummer")<InputText class="form-control" maxlength="160" @bind-Value="Value.Number" /></label>
+    <label>@Label("Postleitzahl")<InputText class="form-control" maxlength="12" autocomplete="@Auto("postal-code")" @bind-Value="Value.Zip" /></label>
+    <label>@Label("Ort")<InputText class="form-control" maxlength="160" autocomplete="@Auto("address-level2")" @bind-Value="Value.City" /></label>
+    <label>@Label("E-Mail-Adresse")<InputText autocomplete="@Auto("email")" class="form-control" type="email" maxlength="160" @bind-Value="Value.Email" /></label>
+    <label>Telefonnummer (optional)<InputText type="tel" autocomplete="@Auto("tel")" class="form-control" maxlength="40" @bind-Value="Value.Phone" /></label>
+</div>
+@code {
+    [Parameter,EditorRequired] public MemberAddress Value { get; set; } = null!;
+    [Parameter] public bool Optional { get; set; }
+    private string Label(string text) => Optional ? text : text+" *";
+    private string Auto(string value) => Optional ? "off" : value;
+}

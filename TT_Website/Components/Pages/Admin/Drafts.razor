@@ -1,0 +1,42 @@
+@page "/admin/drafts"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@using TT_Website.Models
+@using TT_Website.Services
+@inject DraftService DraftsService
+@inject NoticeEvents Events
+@implements IDisposable
+<header class="plain-page-header"><p class="eyebrow">Benachrichtigungen</p><h1>News-Entwürfe</h1>
+<a href="/admin/notifications">Alle Benachrichtigungen</a> · <a href="/admin/instagram">Instagram prüfen</a></header>
+<div class="button-row">
+    @foreach (var state in new[] { "Offen", "Angenommen", "Abgelehnt", "Alle" })
+    {
+        <button class="btn @(filter == state ? "btn-primary" : "btn-outline-primary")" @onclick="() => { filter = state; limit = 18; }">@state</button>
+    }
+    <input class="form-control" placeholder="Entwürfe durchsuchen" aria-label="Entwürfe durchsuchen" @bind="term" @bind:event="oninput" />
+</div>
+<div class="preview-news-grid mt-3">
+    @foreach (var d in Visible.Take(limit))
+    {
+        var post = d.Draft;
+        <a class="content-card draft-card" href="@($"/admin/drafts/{d.Id}")">
+            @if (post.Photos.FirstOrDefault() is {} photo) { <img src="@photo.Thumbnail" alt="@photo.Alt" loading="lazy" /> }
+            <p class="eyebrow">Instagram · @Label(d.Status) · @post.Photos.Count Bilder</p>
+            <h3>@post.Title</h3><p>@NewsTeaser.Create(post.Content)</p>
+            <small>Beitrag @PortalTime.Display(d.Posted)<br />Entwurf @PortalTime.Display(d.Created)</small>
+        </a>
+    }
+</div>
+@if (!Visible.Any()) { <p class="content-card">Keine passenden Entwürfe.</p> }
+@if (Visible.Count() > limit) { <button class="btn btn-primary" @onclick="() => limit += 18">Mehr anzeigen</button> }
+@code {
+    private List<InstagramImport> rows = [];
+    private string filter = "Offen", term = "";
+    private int limit = 18;
+    private static string Label(ReviewState s) => s switch { ReviewState.Pending => "Offen", ReviewState.Accepted => "Angenommen", _ => "Abgelehnt" };
+    private IEnumerable<InstagramImport> Visible => rows.Where(d => (filter == "Alle" || Label(d.Status) == filter) &&
+        (d.Draft.Title + " " + d.Draft.Content).Contains(term, StringComparison.OrdinalIgnoreCase));
+    protected override async Task OnInitializedAsync() { rows = await DraftsService.List(); Events.Changed += Reload; }
+    private void Reload() => _ = InvokeAsync(async () => { rows = await DraftsService.List(); StateHasChanged(); });
+    public void Dispose() => Events.Changed -= Reload;
+}

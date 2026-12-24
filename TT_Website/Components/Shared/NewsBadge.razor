@@ -1,0 +1,5 @@
+@if (Post.Photos.Count > 1)
+{
+    <small class="photo-badge" aria-label="@($"{Post.Photos.Count} Bilder")"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="3" width="15" height="14" rx="2"/><path d="M3 7v14h14M6 14l5-5 5 5 3-3 2 2"/></svg> @Post.Photos.Count</small>
+}
+@code { [Parameter, EditorRequired] public TT_Website.Models.NewsPost Post { get; set; } = null!; }

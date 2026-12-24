@@ -1,0 +1,162 @@
+@using TT_Website.Services
+@inject EmailSettingsService Settings
+@inject EmailService Mail
+
+<section class="content-card settings-form" id="email-settings">
+    <h2>E-Mail-Versand</h2>
+    <p>Mitgliedsanträge, Mitgliederanliegen und Test-E-Mails gehen an
+        <strong>@(string.IsNullOrWhiteSpace(Recipient) ? "noch keine Zieladresse" : Recipient)</strong>.
+        Die Zieladresse änderst du oben unter „Allgemein“.</p>
+    @if (status is not null)
+    {
+        <div class="alert @(status.IsConfigured ? "alert-success" : "alert-warning")">
+            <strong>Gespeichert · @ProviderName(active)</strong>
+            <div>@status.Message</div>
+            @if (status.Problems.Count > 0)
+            {
+                <div>Bitte prüfen – @string.Join(", ", status.Problems)</div>
+            }
+        </div>
+    }
+    <fieldset disabled="@(busy || status is null)">
+        <label class="form-label" for="email-provider">Versandart</label>
+        <InputSelect id="email-provider" class="form-select" @bind-Value="draft.Provider" @bind-Value:after="ProviderChanged">
+            <option value="Smtp">SMTP</option>
+            <option value="MicrosoftGraph">Microsoft 365 · Microsoft Graph (OAuth 2.0)</option>
+        </InputSelect>
+        @if (draft.Provider == EmailProvider.MicrosoftGraph)
+        {
+            <p class="form-text">Verwende die Angaben der App-Registrierung in Microsoft Entra. Die App benötigt in Exchange Online „Application Mail.Send“ für das Absenderpostfach.</p>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="graph-tenant">Verzeichnis-ID (Tenant-ID)</label>
+                    <InputText id="graph-tenant" class="form-control" maxlength="36" @bind-Value="draft.Graph.TenantId" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="graph-client">Anwendungs-ID (Client-ID)</label>
+                    <InputText id="graph-client" class="form-control" maxlength="36" @bind-Value="draft.Graph.ClientId" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="graph-sender">Absenderpostfach (UPN)</label>
+                    <InputText id="graph-sender" class="form-control" type="email" autocomplete="off" placeholder="verein@example.org" @bind-Value="draft.Graph.Sender" />
+                    <p class="form-text">Anmeldename des Postfachs in Microsoft 365. Ein E-Mail-Alias kann abweichen.</p>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="graph-secret">Client-Secret (Wert)</label>
+                    <input @key="secretVersion" id="graph-secret" class="form-control" type="password" autocomplete="new-password" aria-describedby="graph-secret-help" @onchange="e => draft.Graph.ClientSecret = e.Value?.ToString() ?? string.Empty" />
+                    <p id="graph-secret-help" class="form-text">@(hasSecret ? "Gespeichert. Nur bei gleicher App leer lassen, um den bisherigen Wert zu behalten." : "Den Wert des geheimen Clientschlüssels einfügen. Die Geheimnis-ID ist dafür ungeeignet.") Das Secret wird verschlüsselt gespeichert.</p>
+                </div>
+            </div>
+        }
+        else
+        {
+            <label class="form-label" for="smtp-server">SMTP-Server</label>
+            <InputText id="smtp-server" class="form-control" @bind-Value="draft.Server" placeholder="smtp.example.org" />
+            <label class="form-label" for="smtp-port">Port</label>
+            <InputNumber id="smtp-port" class="form-control" @bind-Value="draft.Port" min="1" max="65535" />
+            <label class="form-label" for="smtp-security">Verschlüsselung</label>
+            <InputSelect id="smtp-security" class="form-control" @bind-Value="draft.Security">
+                <option value="Auto">Automatisch (465: SSL/TLS, sonst STARTTLS)</option>
+                <option value="StartTls">STARTTLS (üblicherweise Port 587)</option>
+                <option value="SslOnConnect">SSL/TLS (üblicherweise Port 465)</option>
+            </InputSelect>
+            <label class="form-label" for="smtp-from">Absender-E-Mail</label>
+            <InputText id="smtp-from" class="form-control" type="email" @bind-Value="draft.FromEmail" />
+            <label class="form-label" for="smtp-name">Absendername</label>
+            <InputText id="smtp-name" class="form-control" @bind-Value="draft.FromName" />
+            <label class="form-label" for="smtp-user">SMTP-Benutzername</label>
+            <InputText id="smtp-user" class="form-control" autocomplete="off" @bind-Value="draft.Username" />
+            <label class="form-label" for="smtp-password">SMTP-Passwort / App-Passwort</label>
+            <input @key="secretVersion" id="smtp-password" class="form-control" type="password" autocomplete="new-password" @onchange="e => draft.Password = e.Value?.ToString() ?? string.Empty" aria-describedby="smtp-password-help" />
+            <p id="smtp-password-help" class="text-muted">@(hasSmtpPassword ? "Ein Passwort ist hinterlegt. Leer lassen, um es beizubehalten." : "Noch kein Passwort hinterlegt.") Das Passwort wird verschlüsselt gespeichert und nicht wieder angezeigt.</p>
+        }
+        <div class="button-row">
+            <button type="button" class="btn btn-primary" @onclick="Save">Versandart und Einstellungen speichern</button>
+            <button type="button" class="btn btn-outline-primary" disabled="@(status?.IsConfigured != true || draft.Provider != active)" @onclick="Test">Test-E-Mail senden</button>
+        </div>
+        <p class="form-text">Änderungen vor dem Test speichern. Der Test verwendet die gespeicherte Versandart und Zieladresse.</p>
+    </fieldset>
+    @if (busy)
+    {
+        <p role="status">Bitte warten …</p>
+    }
+    else if (feedback is not null)
+    {
+        <div role="status" class="alert @(failed ? "alert-warning" : "alert-success")">@feedback</div>
+    }
+</section>
+
+@code {
+    [Parameter] public string Recipient { get; set; } = "";
+    private EmailDeliverySettings draft = new();
+    private EmailProvider active;
+    private int secretVersion;
+    private EmailConfigurationStatus? status;
+    private bool hasSmtpPassword, hasSecret, busy, failed;
+    private string? feedback;
+    private string? previousRecipient;
+
+    private static string ProviderName(EmailProvider provider) =>
+        provider == EmailProvider.MicrosoftGraph ? "Microsoft 365" : "SMTP";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (previousRecipient == Recipient) return;
+        previousRecipient = Recipient;
+        try
+        {
+            if (status is null) await Load();
+            else
+            {
+                feedback = null;
+                status = await Mail.GetConfigurationStatusAsync();
+            }
+        }
+        catch (InvalidOperationException ex) { failed = true; feedback = ex.Message; }
+    }
+
+    private async Task Load()
+    {
+        var saved = await Settings.GetAsync();
+        active = saved.Provider;
+        hasSmtpPassword = !string.IsNullOrEmpty(saved.Password);
+        hasSecret = !string.IsNullOrEmpty(saved.Graph.ClientSecret);
+        saved.Password = saved.Graph.ClientSecret = "";
+        draft = saved;
+        status = await Mail.GetConfigurationStatusAsync();
+    }
+
+    private void ProviderChanged()
+    {
+        feedback = null;
+        draft.Password = draft.Graph.ClientSecret = "";
+    }
+
+    private Task Save() => Run(async () =>
+    {
+        await Settings.SaveAsync(draft);
+        await Load();
+        return $"Die Website verwendet jetzt {ProviderName(active)}. Bitte den Versand mit einer Test-E-Mail prüfen.";
+    });
+
+    private Task Test() => Run(async () =>
+    {
+        await Mail.SendTestEmailAsync();
+        return "Der Anbieter hat die Test-E-Mail angenommen. Bitte den Posteingang und den Spamordner prüfen.";
+    });
+
+    private async Task Run(Func<Task<string>> action)
+    {
+        if (busy) return;
+        busy = true;
+        failed = false;
+        try { feedback = await action(); }
+        catch (InvalidOperationException ex) { failed = true; feedback = ex.Message; }
+        finally
+        {
+            draft.Password = draft.Graph.ClientSecret = "";
+            secretVersion++;
+            busy = false;
+        }
+    }
+}

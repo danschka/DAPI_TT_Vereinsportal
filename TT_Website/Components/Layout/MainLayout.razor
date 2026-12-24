@@ -24,16 +24,31 @@
                 @if (ActivePages.Contains("mannschaftsuebersicht")) { <a href="/mannschaften">Mannschaften</a> }
                 @if (ActivePages.Contains("kontakt")) { <a href="/kontakt">Kontakt</a> }
             </nav>
+            <section class="follow-club" aria-label="Soziale Netzwerke">
+                <h2>Folge uns</h2>
+                <div>
+                    <InstagramLink />
+                    <a href="https://tsv-bogen.regionalinfo.app/" target="_blank" rel="noopener noreferrer" aria-label="Regionalinfo öffnen" title="Regionalinfo">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/></svg>Regionalinfo
+                    </a>
+                    <a href="https://app.bewegungslandkarte.de/details/97f1c188-3495-45e3-ab83-b216e264d585" target="_blank" rel="noopener noreferrer" aria-label="Bewegungslandkarte öffnen" title="Bewegungslandkarte">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z"/><circle cx="12" cy="9" r="3"/></svg>Bewegungslandkarte
+                    </a>
+                </div>
+            </section>
         </div>
         <div class="club-footer__legal">
             <span>© @DateTime.Now.Year TSV 1883 Bogen Tischtennis e.V.</span>
             <div>
                 @if (ActivePages.Contains("impressum")) { <a href="/impressum">Impressum</a> }
                 @if (ActivePages.Contains("datenschutz")) { <a href="/datenschutz">Datenschutz</a> }
+                <a href="#cookie-panel" data-cookie-open>Cookie-Einstellungen</a>
+                @if (ActivePages.Contains("stammdatenaenderung")) { <a href="/stammdatenaenderung?kuendigung=true">Verträge hier kündigen</a> }
                 <a href="#top">Nach oben ↑</a>
             </div>
         </div>
     </footer>
+    <CookieChoices />
 </div>
 
 @code {

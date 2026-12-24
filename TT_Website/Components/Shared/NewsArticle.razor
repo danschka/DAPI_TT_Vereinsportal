@@ -1,0 +1,64 @@
+@using TT_Website.Models
+@using TT_Website.Services
+@using System.Text.RegularExpressions
+<article class="news-detail">
+    <header>
+        <p class="eyebrow">Vereinsnews · @Post.CreatedAt.ToString("dd.MM.yyyy")</p>
+        <h1>@Post.Title</h1>
+    </header>
+    @if (photos.Count > 0) { @Picture(0) }
+    <div class="news-detail__content">
+        @if (Post.Imported)
+        {
+            <p class="caption-text">@foreach (var part in Regex.Split(Post.Content, @"(https?://[^\s<>]+)", RegexOptions.IgnoreCase))
+            {
+                @if (Uri.TryCreate(part, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u.UserInfo.Length == 0)
+                {<a href="@u.AbsoluteUri" rel="noopener noreferrer nofollow" target="_blank">@part</a>}
+                else { @part }
+            }</p>
+        }
+        else
+        {
+            @foreach (var block in CmsContentParser.Parse(Post.Content).Where(x => !x.IsImage))
+            {
+                @if (!string.IsNullOrWhiteSpace(block.Heading)) { <h2>@block.Heading</h2> }
+                <SectionText Text="@block.Text" />
+            }
+        }
+    </div>
+    @if (photos.Count > 1)
+    {
+        <div class="news-photos">
+            @for (int i=1;i<photos.Count;i++) { @Picture(i) }
+        </div>
+    }
+    @if (!photos.Any(p => p.Video) && VideoLink is {} clip)
+    {
+        <a href="@clip" rel="noopener noreferrer" target="_blank">▶ Video auf Instagram öffnen</a>
+    }
+    @if (!string.IsNullOrWhiteSpace(Post.Source) && DraftService.ValidSource(Post.Source))
+    {
+        <a class="news-detail__back" href="@Post.Source" target="_blank" rel="noopener noreferrer">Originalbeitrag auf Instagram ansehen</a>
+    }
+</article>
+<GalleryLightbox @ref="box" />
+@code {
+    [Parameter, EditorRequired] public NewsPost Post { get; set; } = null!;
+    private GalleryLightbox box = null!;
+    private List<NewsPhoto> photos = [];
+    protected override void OnParametersSet() => photos = Post.Photos;
+    private RenderFragment Picture(int index) => @<div class="news-picture">
+        <button type="button" class="gallery-card-button" @onclick="() => Open(index)" aria-label="@($"Bild {index+1} vergrößern")">
+            <img class="@(index == 0 ? "news-detail__image" : "")" src="@(index == 0 ? photos[index].Path : photos[index].Thumbnail)"
+                alt="@Alt(photos[index])" loading="@(index == 0 ? "eager" : "lazy")" />
+        </button>
+        @if (Video(photos[index]) is {} url)
+        {
+            <a class="video-badge" href="@url" target="_blank" rel="noopener noreferrer" aria-label="Video auf Instagram öffnen">▶</a>
+        }
+    </div>;
+    private string Alt(NewsPhoto p) => string.IsNullOrWhiteSpace(p.Alt) ? Post.Title : p.Alt;
+    private string? VideoLink => DraftService.ValidSource(Post.VideoSource) && !string.IsNullOrWhiteSpace(Post.VideoSource) ? Post.VideoSource : null;
+    private string? Video(NewsPhoto p) => p.Video ? VideoLink : null;
+    private Task Open(int index) => box.Show(Post.Title, photos.Select((p,i) => new GalleryWidgetImage(i,Alt(p),p.Path,Video(p))).ToList(), index);
+}

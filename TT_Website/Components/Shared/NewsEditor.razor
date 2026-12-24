@@ -1,0 +1,101 @@
+@using TT_Website.Models
+@using TT_Website.Services
+@inject NewsMedia Media
+
+<fieldset disabled="@busy">
+    <label class="form-label" for="news-title">Überschrift</label>
+    <InputText id="news-title" class="form-control" maxlength="240" @bind-Value="Post.Title" />
+    <label class="form-label" for="news-date">Veröffentlichungsdatum</label>
+    <InputDate id="news-date" class="form-control" Type="InputDateType.DateTimeLocal" @bind-Value="Post.CreatedAt" />
+    <label class="form-label">Inhalt</label>
+    @if (Post.Imported)
+    {
+        <InputTextArea class="form-control" rows="10" aria-label="Vollständiger Text" @bind-Value="Post.Content" />
+        <button class="btn btn-link" @onclick="() => Post.Content = InstagramText.WithoutTags(Post.Content)">Hashtags entfernen</button>
+    }
+    else { <StructuredContentEditor @bind-Value="Post.Content" /> }
+    <label class="form-label" for="news-source">Instagram-Quellenlink (optional)</label>
+    <InputText id="news-source" class="form-control" @bind-Value="Post.Source" />
+    <h3 class="mt-3">Bilder (@photos.Count)</h3>
+    <p>Das erste Bild ist das Titelbild. Zum Sortieren ziehen oder die Pfeile verwenden.</p>
+    <div class="photo-controls">
+        @foreach (var photo in photos)
+        {
+            var index = photos.IndexOf(photo);
+            <div class="photo-control" @key="photo" draggable="true" @ondragstart="() => dragged = photo" @ondragover:preventDefault @ondrop="() => Move(dragged, index)">
+                <img src="@photo.Thumbnail" draggable="false" alt="@photo.Alt" />
+                <strong>@(index == 0 ? "Titelbild" : $"Bild {index+1}") @(photo.Video ? "▶" : "")</strong>
+                <label>Alternativtext <InputText class="form-control" @bind-Value="photo.Alt" maxlength="300" /></label>
+                <div class="button-row">
+                    <button class="btn btn-outline-primary btn-sm" aria-label="Nach vorne" disabled="@(index == 0)" @onclick="() => Move(photo,index-1)">←</button>
+                    <button class="btn btn-outline-primary btn-sm" aria-label="Nach hinten" disabled="@(index == photos.Count-1)" @onclick="() => Move(photo,index+1)">→</button>
+                    @if (index > 0) { <button class="btn btn-outline-primary btn-sm" @onclick="() => Move(photo,0)">Als Titelbild</button> }
+                    <button class="btn btn-outline-secondary btn-sm" @onclick="() => photos.Remove(photo)">Entfernen</button>
+                </div>
+                <label>Austauschen <InputFile class="form-control" accept="image/*" OnChange="e => Upload(e, photo)" /></label>
+            </div>
+        }
+    </div>
+    <label class="form-label" for="news-files">Weitere Bilder hinzufügen (je bis 10 MB)</label>
+    <InputFile id="news-files" class="form-control" multiple accept="image/*" OnChange="e => Upload(e,null)" />
+    @if (!Draft)
+    {
+        <label class="form-check admin-check"><InputCheckbox class="form-check-input" @bind-Value="Post.IsPublished" /> Veröffentlicht</label>
+    }
+    @if (error != null) { <p class="alert alert-warning" role="alert">@error</p> }
+    <div class="button-row">
+        <button class="btn btn-primary" @onclick="Submit">@(busy ? "Bitte warten …" : Draft ? "Entwurf speichern und Vorschau aktualisieren" : "News speichern")</button>
+        @if (Cancel.HasDelegate) { <button class="btn btn-outline-secondary" @onclick="Cancel">Abbrechen</button> }
+    </div>
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public NewsPost Post { get; set; } = null!;
+    [Parameter] public bool Draft { get; set; }
+    [Parameter] public EventCallback Save { get; set; }
+    [Parameter] public EventCallback Cancel { get; set; }
+    private List<NewsPhoto> photos = [];
+    private NewsPhoto? dragged;
+    private bool busy;
+    private string? error;
+    protected override void OnInitialized() => photos = Post.Photos;
+    private void Move(NewsPhoto? photo,int index)
+    {
+        if (photo != null && index >= 0 && index < photos.Count && photos.Remove(photo)) photos.Insert(index, photo);
+        dragged = null;
+    }
+    private async Task Upload(InputFileChangeEventArgs e, NewsPhoto? existing)
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            foreach (var file in e.GetMultipleFiles(e.FileCount))
+            {
+                var path = await Media.Upload(file);
+                if (existing != null) existing.Path = path;
+                else photos.Add(new() { Path = path });
+            }
+        }
+        catch { error = "Bild konnte nicht geladen werden. Bitte Format, Dateigröße und Auflösung prüfen."; }
+        finally { busy = false; }
+    }
+    private async Task Submit()
+    {
+        if (busy) return;
+        busy = true;
+        error = null;
+        try
+        {
+            Post.Title = Post.Title.Trim();
+            Post.Source = Post.Source?.Trim();
+            if (Post.VideoSource != null && !string.IsNullOrWhiteSpace(Post.Source)) Post.VideoSource = Post.Source;
+            Post.SetPhotos(photos);
+            DraftService.Validate(Post);
+            await Save.InvokeAsync();
+        }
+        catch (InvalidOperationException ex) { error = ex.Message; }
+        catch { error = "Speichern fehlgeschlagen. Bitte neu laden und erneut prüfen."; }
+        finally { busy = false; }
+    }
+}

@@ -342,11 +342,15 @@ Updates und Neustarts in einem abgestimmten Wartungsfenster mit aktueller Sicher
 
 Keine Schlüssel oder kompletten `secrets.json`-Inhalte in Chat, Screenshots oder Supportlogs kopieren. `systemctl` und `journalctl` zeigen bewusst nur Betriebsinformationen; EF Sensitive Data Logging wird nicht aktiviert. Data-Protection-Dateien sind unter Linux durch Dateirechte geschützt und nicht zusätzlich mit einem Zertifikat verschlüsselt; nur das Dienstkonto und root dürfen sie lesen.
 
-## 8. SMTP und myTischtennis
+## 8. E-Mail-Versand und myTischtennis
+
+Unter **Admin → Einstellungen → E-Mail-Versand** zwischen SMTP und Microsoft 365 wählen. Der [Leitfaden für Microsoft Graph](MICROSOFT-365.md) erklärt App-Registrierung, Senderecht für das Vereinspostfach und Testversand. Diese Variante braucht ausgehendes HTTPS zu `login.microsoftonline.com` und `graph.microsoft.com`. Es ist keine Datenbankmigration nötig. Die Website speichert beide Zugänge geschützt in den bestehenden Einstellungen. Die bisherigen Data-Protection-Schlüssel müssen erhalten bleiben.
+
+Die Auswahl im Adminbereich gilt sofort. Bestehende Installationen behalten zunächst SMTP. Für den Versand gilt immer nur die gewählte Versandart. Die gespeicherten Angaben im Portal haben Vorrang vor den folgenden SMTP-Startwerten.
 
 SMTP wird über MailKit ohne Windows-Abhängigkeit angesprochen. In `/etc/tt-bogen/secrets.json` die vorhandenen Abschnitte **beibehalten** und um `EmailSettings` aus `hosting/linux/secrets.example.json` ergänzen. Erforderlich sind SMTP-Server, Port, Absender, Empfänger, Benutzername und Passwort/App-Passwort. Port 587 verwendet verpflichtendes STARTTLS, Port 465 direktes TLS. Das SMTP-Passwort wird nicht verändert. Der bisherige Benutzername-/Absender-Abgleich bleibt erhalten. Bei bestehenden SMTP-Absendern die Vorgaben des Mailanbieters sowie SPF/DKIM beachten.
 
-Nach Änderung den Webdienst neu starten und den Konfigurationsstatus im Adminbereich prüfen. Eine echte Testmail ausschließlich an einen freigegebenen Testempfänger senden; dies wurde hier nicht durchgeführt. Die Website zeigt Besuchern keine SMTP-Ausnahmedetails. Ein gespeicherter Mitgliedsantrag bleibt bei einem Versandfehler gespeichert; eine Stammdatenänderung darf nur nach erfolgreichem Versand als erledigt gelten.
+Nur nach Änderungen an der Konfigurationsdatei den Webdienst neu starten. Den Konfigurationsstatus im Adminbereich prüfen und eine Testmail ausschließlich an einen freigegebenen Empfänger senden. Die Website zeigt Besuchern keine technischen Fehlerdetails. Ein gespeicherter Mitgliedsantrag bleibt bei einem Versandfehler gespeichert. Eine Stammdatenänderung gilt erst als versendet, wenn der Anbieter die Nachricht angenommen hat.
 
 myTischtennis verwendet `HttpClient` und HtmlAgilityPack, keinen Headless-Browser und keine Windows-Browserbibliotheken. Ausgehendes HTTPS, DNS und CA-Zertifikate genügen grundsätzlich. Erlaubt sind ausschließlich `mytischtennis.de` und `www.mytischtennis.de` über HTTPS. Jede Weiterleitung wird geprüft; maximale Antwortgröße ist 5 MiB, die HTTP-Laufzeit 12 beziehungsweise 15 Sekunden. Ein gemeinsamer begrenzter Fünf-Minuten-Cache und eine Abrufsperre vermeiden parallele identische Abrufe und hohe Last. 403/429 werden nicht durch weitere URL-Kandidaten umgangen. Es gibt keinen zeitgesteuerten Scraping-Hintergrunddienst. Nutzungsbedingungen und Zugriffsbeschränkungen des Anbieters beachten.
 

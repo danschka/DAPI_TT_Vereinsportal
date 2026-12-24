@@ -1,0 +1,6 @@
+@page "/admin/notifications"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+<header class="plain-page-header"><p class="eyebrow">Administration</p><h1>Benachrichtigungen</h1>
+<a href="/admin/drafts">News-Entwürfe öffnen</a> · <a href="/admin/instagram">Instagram prüfen</a></header>
+<NotificationBell Overview="true" />

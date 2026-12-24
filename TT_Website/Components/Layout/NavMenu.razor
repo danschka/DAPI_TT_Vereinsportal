@@ -24,7 +24,7 @@
                     <span class="club-search__close" aria-hidden="true">×</span>
                 </summary>
                 <div class="club-search__panel">
-                    <input class="club-search__input" type="search" autocomplete="off" @bind="searchQuery" @bind:event="oninput" @bind:after="SearchNewsAsync" placeholder="Wonach suchst du?" aria-label="Vereinsnews durchsuchen" />
+                    <input class="club-search__input form-control" type="search" autocomplete="off" @bind="searchQuery" @bind:event="oninput" @bind:after="SearchNewsAsync" placeholder="Wonach suchst du?" aria-label="Vereinsnews durchsuchen" />
                     @if (!string.IsNullOrWhiteSpace(searchQuery))
                     {
                         <div class="club-search__results">
@@ -32,7 +32,7 @@
                             @foreach (var post in SearchResults)
                             {
                                 <a href="@($"/news/{post.Id}")">
-                                    @if (!string.IsNullOrWhiteSpace(post.ImagePath)) { <img src="@post.ImagePath" alt="" /> }
+                                    @if (!string.IsNullOrWhiteSpace(post.ImagePath)) { <img src="@(post.ImagePath.StartsWith("/news-media/", StringComparison.Ordinal) ? post.ImagePath + "/small" : post.ImagePath)" alt="" /> }
                                     <span><small>@post.CreatedAt.ToString("dd.MM.yyyy") · Vereinsnews</small><strong>@post.Title</strong></span>
                                 </a>
                             }
@@ -54,11 +54,11 @@
                 </Authorized>
                 <NotAuthorized><a class="club-login" href="/admin/login">Admin Login</a></NotAuthorized>
             </AuthorizeView>
-            <InstagramLink />
         </div>
+        <AuthorizeView Roles="Admin"><NotificationBell /></AuthorizeView>
 
         <input id="site-nav-toggle" type="checkbox" class="site-nav-toggle" />
-        <button type="button" class="site-nav-button" aria-label="Navigation öffnen" aria-controls="club-navigation" aria-expanded="false" onclick="const toggle=document.getElementById('site-nav-toggle');toggle.checked=!toggle.checked;this.setAttribute('aria-expanded',String(toggle.checked));this.setAttribute('aria-label',toggle.checked?'Navigation schließen':'Navigation öffnen')">
+        <button type="button" class="site-nav-button" aria-label="Navigation öffnen" aria-controls="club-navigation" aria-expanded="false" onclick="toggleClubNavigation(this)">
             <span></span><span></span><span></span>
         </button>
     </div>
@@ -82,7 +82,11 @@
 
                     @if (item.Children.Count > 0)
                     {
-                        <div class="club-nav__dropdown">
+                        <button class="btn subnav-switch" type="button" aria-expanded="false" aria-label="Untermenü @item.Title"
+                                aria-controls="subnav-@item.Slug" onclick="toggleSubnavigation(this)">
+                            <span aria-hidden="true"></span>
+                        </button>
+                        <div id="subnav-@item.Slug" class="club-nav__dropdown">
                             @foreach (var child in item.Children)
                             {
                                 <a href="@child.Url" target="@(child.External ? "_blank" : null)" rel="@(child.External ? "noopener noreferrer" : null)">@child.Title@InactiveLabel(child)</a>
@@ -125,12 +129,12 @@
                                 <AntiforgeryToken />
                                 <button type="submit" class="club-login">Logout</button>
                             </form>
-                            <InstagramLink />
+
                         </div>
                     </Authorized>
                     <NotAuthorized>
                         <a href="/admin/login">Admin Login</a>
-                        <div class="mobile-account"><InstagramLink /></div>
+
                     </NotAuthorized>
                 </AuthorizeView>
             </div>

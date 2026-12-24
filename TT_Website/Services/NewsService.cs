@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using TT_Website.Data;
 using TT_Website.Models;
 
@@ -71,7 +71,7 @@ public class NewsService
 
     public async Task<NewsPost?> GetByIdAsync(int id)
     {
-        return await _context.NewsPosts.FindAsync(id);
+        return await _context.NewsPosts.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id);
     }
 
     public async Task<NewsPost?> GetPublishedByIdAsync(int id)
@@ -89,6 +89,9 @@ public class NewsService
         if (existingNewsPost is null)
             return;
 
+        existingNewsPost.Source = newsPost.Source;
+        existingNewsPost.VideoSource = newsPost.VideoSource;
+        existingNewsPost.GalleryJson = newsPost.GalleryJson;
         existingNewsPost.Title = newsPost.Title;
         existingNewsPost.Content = newsPost.Content;
         existingNewsPost.ImagePath = newsPost.ImagePath;
@@ -102,7 +105,7 @@ public class NewsService
     {
         foreach (var post in posts)
         {
-            if (WebFilePathValidator.GetExistingPath(_environment, post.ImagePath) is null)
+            if (post.GalleryJson is null && WebFilePathValidator.GetExistingPath(_environment, post.ImagePath) is null)
             {
                 post.ImagePath = null;
             }

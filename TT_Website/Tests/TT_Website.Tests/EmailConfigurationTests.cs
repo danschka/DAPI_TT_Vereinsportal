@@ -23,16 +23,16 @@ public sealed class EmailConfigurationTests
         }).Build();
         var settings = new SiteSettingsService(database);
         var provider = new EphemeralDataProtectionProvider();
-        var smtp = new SmtpSettingsService(settings, configuration, provider);
-        await smtp.SaveAsync(new SmtpConfiguration
+        var smtp = new EmailSettingsService(settings, configuration, provider);
+        await smtp.SaveAsync(new EmailDeliverySettings
         {
             Server = "smtp.example.org", Port = 465, FromEmail = "club@example.org",
             Username = "account-id", Password = " secret-with-spaces ", Security = "SslOnConnect"
         });
-        var stored = await settings.GetValueAsync(SmtpSettingsService.SettingsKey);
+        var stored = await settings.GetValueAsync(EmailSettingsService.SettingsKey);
         Assert.DoesNotContain("secret-with-spaces", stored!);
         Assert.DoesNotContain("account-id", stored!);
-        var reloaded = new SmtpSettingsService(settings, configuration, provider);
+        var reloaded = new EmailSettingsService(settings, configuration, provider);
         var edited = await reloaded.GetAsync();
         Assert.Equal("smtp.example.org", edited.Server);
         Assert.Equal(" secret-with-spaces ", edited.Password);
@@ -42,7 +42,8 @@ public sealed class EmailConfigurationTests
         await reloaded.SaveAsync(edited);
         Assert.Equal(" secret-with-spaces ", (await reloaded.GetAsync()).Password);
         Assert.Equal(587, (await reloaded.GetAsync()).Port);
-        Assert.True((await new EmailService(configuration, settings, reloaded).GetConfigurationStatusAsync()).IsConfigured);
+        using var http = new HttpClient();
+        Assert.True((await new EmailService(configuration, settings, reloaded, new GraphMailSender(http)).GetConfigurationStatusAsync()).IsConfigured);
         edited.Password = "replacement";
         await reloaded.SaveAsync(edited);
         Assert.Equal("replacement", (await smtp.GetAsync()).Password);
@@ -59,8 +60,8 @@ public sealed class EmailConfigurationTests
         using var database = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
         database.Database.EnsureCreated();
         var settings = new SiteSettingsService(database);
-        var smtp = new SmtpSettingsService(settings, new ConfigurationBuilder().Build(), new EphemeralDataProtectionProvider());
-        var value = new SmtpConfiguration { Server = "smtp.example.org", FromEmail = "club@example.org", Username = "club", Password = "original" };
+        var smtp = new EmailSettingsService(settings, new ConfigurationBuilder().Build(), new EphemeralDataProtectionProvider());
+        var value = new EmailDeliverySettings { Server = "smtp.example.org", FromEmail = "club@example.org", Username = "club", Password = "original" };
         await smtp.SaveAsync(value);
         value.Port = port;
         value.Security = security;
@@ -87,7 +88,8 @@ public sealed class EmailConfigurationTests
             ["EmailSettings:ToEmail"] = "test@example.org", ["EmailSettings:Password"] = password
         }).Build();
         var settings = new SiteSettingsService(database);
-        var service = new EmailService(configuration, settings, new SmtpSettingsService(settings, configuration, new EphemeralDataProtectionProvider()));
+        using var http = new HttpClient();
+        var service = new EmailService(configuration, settings, new EmailSettingsService(settings, configuration, new EphemeralDataProtectionProvider()), new GraphMailSender(http));
         var status = await service.GetConfigurationStatusAsync();
         Assert.Equal(expected, status.IsConfigured);
         Assert.DoesNotContain("not-a-real-password", status.Message);

@@ -70,8 +70,48 @@ namespace TT_Website
             builder.Services.AddScoped<SponsorService>();
             builder.Services.AddScoped<MemberApplicationService>();
             builder.Services.AddScoped<EmailService>();
-            builder.Services.AddScoped<SmtpSettingsService>();
+            builder.Services.AddScoped<IRequestDelivery>(sp => sp.GetRequiredService<EmailService>());
+            builder.Services.AddSingleton(sp => sp.GetRequiredService<IConfiguration>()
+                .GetSection("Membership:Declarations").Get<MemberDeclarations>() ?? new MemberDeclarations());
+            builder.Services.AddScoped<MemberRequests>();
+            builder.Services.AddScoped<MemberOutbox>();
+            builder.Services.AddHostedService<OutboxWorker>();
+            builder.Services.AddScoped<EmailSettingsService>();
+            builder.Services.AddHttpClient<GraphMailSender>(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(15);
+                client.MaxResponseContentBufferSize = 128 * 1024;
+            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false
+            }).RemoveAllLoggers();
             builder.Services.AddScoped<NewsService>();
+            builder.Services.AddScoped<NewsMedia>();
+            builder.Services.AddScoped<PortalAdmin>();
+            builder.Services.AddSingleton<NoticeEvents>();
+            builder.Services.AddScoped<Notifications>();
+            builder.Services.AddScoped<DraftService>();
+            builder.Services.AddSingleton(TimeProvider.System);
+            builder.Services.AddSingleton<InstagramGate>();
+            builder.Services.AddScoped<InstagramSync>();
+            builder.Services.AddScoped<InstagramApi>();
+            builder.Services.AddHostedService<InstagramWorker>();
+            builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+            builder.Services.AddHttpClient("instagram", c =>
+            {
+                c.Timeout = TimeSpan.FromSeconds(25);
+                c.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false, UseCookies = false
+            }).RemoveAllLoggers();
+            builder.Services.AddHttpClient("instagram-cdn")
+                .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+                {
+                    ConnectCallback = InstagramApi.ConnectCdn,
+                    AllowAutoRedirect = false, UseCookies = false, UseProxy = false
+                }).RemoveAllLoggers();
             builder.Services.AddScoped<NewsArchiveService>();
             builder.Services.AddTransient<MyTischtennisRequestHandler>();
             builder.Services.AddSingleton<RemoteDocumentCache>();
@@ -131,6 +171,9 @@ namespace TT_Website
             builder.Services.AddRateLimiter(options =>
             {
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+                options.AddPolicy("membership", context =>
+                    RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(10), QueueLimit = 0 }));
                 options.AddPolicy("admin-login", context =>
                     RateLimitPartition.GetFixedWindowLimiter(
                         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -180,6 +223,17 @@ namespace TT_Website
                 await next();
             });
 
+            app.Use(async (http,next) =>
+            {
+                if (http.Request.Path.StartsWithSegments("/instagram"))
+                {
+                    http.Response.Headers["Referrer-Policy"] = "no-referrer";
+                    http.Response.Headers.CacheControl = "no-store";
+                    http.Response.Headers["X-Frame-Options"] = "DENY";
+                    http.Response.Headers["Content-Security-Policy"] = "frame-ancestors 'none'";
+                }
+                await next();
+            });
             app.UseAuthentication();
             app.UseMiddleware<PreviewAccessMiddleware>();
             app.Use(async (context, next) =>
@@ -214,7 +268,7 @@ namespace TT_Website
                 var error = context.Request.Query.ContainsKey("error") ? "<p role=\"alert\">Das Passwort ist nicht korrekt.</p>" : "";
                 return Results.Content($$"""
                     <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Geschützter Zugang</title>
-                    <style>body{font:18px system-ui;background:#f3f5f7;color:#172536;margin:0;display:grid;min-height:100vh;place-items:center}main{background:white;padding:2rem;border-radius:1rem;max-width:24rem;margin:1rem}input,button{box-sizing:border-box;width:100%;padding:.8rem;margin-top:.6rem;font:inherit}button{background:#173e65;color:white;border:0;border-radius:.3rem}</style></head>
+                    <style>body{font:18px system-ui;background:#f3f5f7;color:#172536;margin:0;display:grid;grid-template-columns:minmax(0,1fr);min-height:100svh;place-items:center;padding:1rem}main{background:white;padding:clamp(1.2rem,5vw,2rem);border-radius:1rem;width:min(100%,26rem);overflow-wrap:anywhere;box-shadow:0 12px 40px #061b3214}*{box-sizing:border-box}h1{font-size:clamp(1.45rem,6vw,2rem);margin-top:0}input,button{box-sizing:border-box;width:100%;padding:.8rem;margin-top:.6rem;font:inherit}button{background:#173e65;color:white;border:0;border-radius:.3rem}</style></head>
                     <body><main><h1>Geschützter Zugang</h1><p>Diese Website wird gerade vorbereitet. Bitte gib das Zugangspasswort ein.</p>{{error}}
                     <form method="post" action="{{encode(context.Request.PathBase + "/preview-login")}}">
                     <input type="hidden" name="{{encode(token.FormFieldName)}}" value="{{encode(token.RequestToken)}}">
@@ -259,7 +313,10 @@ namespace TT_Website
                 var form = await context.Request.ReadFormAsync();
                 var password = form["password"].ToString();
                 var returnUrl = GetSafeAdminReturnUrl(form["returnUrl"].ToString());
-                var adminPassword = configuration["AdminSettings:PasswordHash"];
+                var user = form["adminId"].ToString().Trim().ToLowerInvariant();
+                var adminPassword = user.Length == 0 ? configuration["AdminSettings:PasswordHash"]
+                    : System.Text.RegularExpressions.Regex.IsMatch(user, @"^[a-z0-9._-]{1,48}$")
+                        ? configuration[$"AdminSettings:Users:{user}:PasswordHash"] : null;
 
                 if (string.IsNullOrWhiteSpace(adminPassword) ||
                     !PasswordsMatch(password, adminPassword))
@@ -269,7 +326,8 @@ namespace TT_Website
 
                 var claims = new List<Claim>
                 {
-                    new(ClaimTypes.Name, "Admin"),
+                    new(ClaimTypes.Name, user.Length == 0 ? "Admin" : user),
+                    new(ClaimTypes.NameIdentifier, user.Length == 0 ? "shared" : "user:" + user),
                     new(ClaimTypes.Role, "Admin")
                 };
 
@@ -320,6 +378,11 @@ namespace TT_Website
                 return await database.Database.CanConnectAsync(context.RequestAborted)
                     ? Results.Ok(new { status = "ready" }) : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             });
+            app.MapGet("/news-media/{id}/{size?}", NewsMedia.Serve);
+            app.MapPost("/stammdatenaenderung/eingang", MemberRequests.Submit)
+                .AddEndpointFilter<ValidateAntiforgeryFilter>().RequireRateLimiting("membership")
+                .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(65536));
+            app.MapInstagram();
             app.MapStaticAssets();
             app.MapRazorComponents<App>()
                 .AddInteractiveServerRenderMode();

@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using TT_Website.Models;
 
 namespace TT_Website.Data;
@@ -10,6 +10,11 @@ public class AppDbContext : DbContext
     {
     }
 
+    public DbSet<InstagramConnection> InstagramConnections => Set<InstagramConnection>();
+    public DbSet<InstagramImport> InstagramImports => Set<InstagramImport>();
+    public DbSet<NewsAsset> NewsAssets => Set<NewsAsset>();
+    public DbSet<NoticeRead> NoticeReads => Set<NoticeRead>();
+    public DbSet<MemberMessage> MemberMessages => Set<MemberMessage>();
     public DbSet<Sponsor> Sponsors => Set<Sponsor>();
     public DbSet<GalleryImage> GalleryImages => Set<GalleryImage>();
     public DbSet<GalleryGroup> GalleryGroups => Set<GalleryGroup>();
@@ -27,6 +32,15 @@ public class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<InstagramImport>().HasIndex(x => new { x.Account, x.MediaId }).IsUnique();
+        modelBuilder.Entity<InstagramImport>().HasIndex(x => new { x.Status, x.Created });
+        modelBuilder.Entity<InstagramImport>().HasOne<NewsPost>().WithOne()
+            .HasForeignKey<InstagramImport>(x => x.NewsId).OnDelete(DeleteBehavior.SetNull);
+        modelBuilder.Entity<NoticeRead>().HasKey(x => new { x.Admin, x.Notice });
+        modelBuilder.Entity<MemberMessage>().HasIndex(x => new { x.Completed, x.Next });
+        modelBuilder.Entity<MemberMessage>().HasIndex(x => new { x.Fingerprint, x.Received });
+        modelBuilder.Entity<NewsAsset>().HasIndex(x => x.Added);
+
         modelBuilder.Entity<CalendarEvent>()
             .HasIndex(x => new { x.CalendarName, x.ImportId })
             .IsUnique();

@@ -9,6 +9,8 @@
     <link rel="stylesheet" href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["TT_Website.styles.css"]" />
+    <link rel="stylesheet" href="@Assets["portal.css"]" />
+    <link rel="stylesheet" href="@Assets["responsive.css"]" />
     <ImportMap />
     <link rel="icon" type="image/vnd.microsoft.icon" sizes="16x16 32x32 48x48" href="@Assets["favicon.ico"]" />
     <link rel="icon" type="image/png" sizes="16x16" href="@Assets["favicon-16x16.png"]" />
@@ -19,11 +21,13 @@
 
 <body>
     <Routes />
+    <script src="@Assets["js/portal.js"]"></script>
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script>
         (() => {
             function closeClubNavigation() {
+                document.querySelectorAll('.subnav-switch[aria-expanded="true"]').forEach(button => button.setAttribute('aria-expanded','false'));
                 const toggle = document.getElementById('site-nav-toggle');
                 if (toggle) toggle.checked = false;
 
@@ -37,12 +41,32 @@
                 });
             }
 
+            window.toggleClubNavigation = button => {
+                const toggle = document.getElementById('site-nav-toggle');
+                if (toggle.checked) { closeClubNavigation(); return; }
+                document.querySelectorAll('.club-search[open],.notice-bell[open]').forEach(n => n.open = false);
+                toggle.checked = true;
+                button.setAttribute('aria-expanded','true');
+                button.setAttribute('aria-label','Navigation schließen');
+            };
+
+            window.toggleSubnavigation = button => {
+                const open = button.getAttribute('aria-expanded') === 'true';
+                document.querySelectorAll('.subnav-switch').forEach(item => item.setAttribute('aria-expanded','false'));
+                button.setAttribute('aria-expanded', String(!open));
+            };
+
             window.syncClubSearch = search => {
                 if (search.open) requestAnimationFrame(() => search.querySelector('.club-search__input')?.focus());
             };
 
             document.addEventListener('click', event => {
-                if (event.target.closest('.club-header a[href]')) {
+                if (event.target.closest('.club-search summary')) {
+                    const toggle = document.getElementById('site-nav-toggle');
+                    if (toggle?.checked) closeClubNavigation();
+                    return;
+                }
+                if (!event.target.closest('.club-header') || event.target.closest('.club-header a[href],.notice-bell summary')) {
                     closeClubNavigation();
                     return;
                 }
@@ -67,8 +91,10 @@
                 if (event.key !== 'Escape') return;
 
                 const wasOpen = document.getElementById('site-nav-toggle')?.checked;
+                const search = document.querySelector('.club-search[open] summary');
                 closeClubNavigation();
                 if (wasOpen) document.querySelector('.site-nav-button')?.focus();
+                else search?.focus();
             });
 
             function updateScrolledHeader() {

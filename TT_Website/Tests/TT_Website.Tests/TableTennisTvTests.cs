@@ -23,6 +23,7 @@ public sealed class TableTennisTvTests : BunitContext
         tv = new TableTennisTvService(new SiteSettingsService(database));
         Services.AddSingleton(tv);
         JSInterop.Mode = JSRuntimeMode.Loose;
+        JSInterop.Setup<bool>("portalConsent.allowPlayer").SetResult(true);
     }
 
     [Theory]

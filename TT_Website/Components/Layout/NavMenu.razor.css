@@ -15,6 +15,7 @@
 }
 .page-directory .club-nav__link { background: #00274f55; }
 .directory-mobile { display: none; }
+.club-nav__item > button.subnav-switch { display: none; }
 .page-directory .club-nav__dropdown { width: min(25rem, 90vw); }
 .directory-row { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto; }
 .directory-row a { overflow-wrap: anywhere; }
@@ -27,6 +28,18 @@
     .club-nav__link .page-inactive { margin-left: 0; }
 }
 @media (max-width: 1280px) {
+    .club-nav__item > button.subnav-switch {
+        display: grid;
+        width: 50px;
+        place-content: center;
+        color: white;
+        border-radius: 0;
+        border-left: 1px solid #ffffff30;
+        font-size: 1.4rem;
+        line-height: 1;
+    }
+    .subnav-switch span::before { content: "+"; }
+    .subnav-switch[aria-expanded=true] span::before { content: "−"; }
     .club-nav__item ::deep .club-nav__link { white-space: normal; overflow-wrap: anywhere; }
     .directory-desktop, .page-directory .club-nav__dropdown:not(.directory-open) { display: none; }
     .directory-mobile { display: flex; justify-content: space-between; color: white; }

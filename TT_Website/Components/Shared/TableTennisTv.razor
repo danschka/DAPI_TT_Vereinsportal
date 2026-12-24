@@ -73,7 +73,11 @@
         loading = false;
     }
 
-    private void Start() { started = true; error = null; attachVideo = source == "camera" && settings.CameraFormat == "hls"; }
+    private async Task Start()
+    {
+        if (!await JS.InvokeAsync<bool>("portalConsent.allowPlayer")) return;
+        started = true; error = null; attachVideo = source == "camera" && settings.CameraFormat == "hls";
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

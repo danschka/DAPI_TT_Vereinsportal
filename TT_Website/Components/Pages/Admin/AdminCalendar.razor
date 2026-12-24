@@ -41,7 +41,7 @@
 </section>
 
 <section class="content-card form-card">
-    <h2>@(editingId.HasValue ? "Veranstaltung bearbeiten" : "Veranstaltung hinzufügen")</h2>
+    <h2 @ref="editorHeading" tabindex="-1">@(editingId.HasValue ? "Veranstaltung bearbeiten" : "Veranstaltung hinzufügen")</h2>
     <div class="form-row">
         <div>
             <label class="form-label">Überschrift</label>
@@ -94,7 +94,7 @@
                         <h3>@item.DisplayTitle</h3>
                         <p>@item.Description</p>
                         <div class="button-row">
-                            <button class="btn btn-outline-primary" type="button" @onclick="() => Edit(item)">Bearbeiten</button>
+                            <button class="btn btn-outline-primary" type="button" @onclick="async () => { Edit(item); await editorHeading.FocusAsync(); }">Bearbeiten</button>
                             <button class="btn btn-outline-secondary" type="button" @onclick="() => DeleteAsync(item)">Löschen</button>
                         </div>
                     </div>
@@ -105,6 +105,7 @@
 </section>
 
 @code {
+    private ElementReference editorHeading;
     private List<CalendarEvent> events = [];
     private int? editingId;
     private string title = "";

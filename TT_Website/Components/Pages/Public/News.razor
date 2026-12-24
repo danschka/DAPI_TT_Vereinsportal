@@ -40,7 +40,7 @@
                     <a class="mytt-news-card" href="@($"/news/{post.Id}")">
                         @if (!string.IsNullOrWhiteSpace(post.ImagePath))
                         {
-                            <img src="@post.ImagePath" alt="@post.Title" />
+                            <img src="@(post.Photos.FirstOrDefault()?.Thumbnail)" alt="@(post.Photos.FirstOrDefault()?.Alt ?? post.Title)" />
                         }
                         else
                         {
@@ -51,7 +51,7 @@
 
                         <div>
                             <span>Vereinsnews · @post.CreatedAt.ToString("dd.MM.yyyy")</span>
-                            <h3>@post.Title</h3>
+                            <NewsBadge Post="post" /><h3>@post.Title</h3>
                             <p>@NewsTeaser.Create(post.Content, 180)</p>
                             <small>Weiterlesen →</small>
                         </div>
@@ -88,7 +88,7 @@
                     <a class="mytt-news-card" href="@item.Url" target="_blank" rel="noopener">
                         @if (!string.IsNullOrWhiteSpace(item.ImageUrl))
                         {
-                            <img src="@item.ImageUrl" alt="" loading="lazy" />
+                            <img src="/vereinslogo.png" data-external-src="@item.ImageUrl" referrerpolicy="no-referrer" alt="" loading="lazy" />
                         }
                         else
                         {

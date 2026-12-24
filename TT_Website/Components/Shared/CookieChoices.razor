@@ -1,0 +1,21 @@
+@inject IConfiguration Config
+<section id="cookie-panel" role="region" aria-labelledby="cookie-title" hidden
+         data-version="@(Config["Consent:Version"] ?? "1")" data-days="@Math.Clamp(Config.GetValue("Consent:Days",180),1,365)">
+    <div>
+        <h2 tabindex="-1" id="cookie-title">Ihre Privatsphäre ist uns wichtig</h2>
+        <p>Wir verwenden notwendige Cookies für Anmeldung und Formulare. Mit Ihrer Zustimmung laden wir auch Karten, externe Bilder und Videos. Dabei erhalten die Anbieter unter anderem Ihre IP-Adresse und können Cookies setzen.</p>
+        <div id="cookie-options" hidden>
+            <label><input type="checkbox" checked disabled /> <strong>Technisch notwendig</strong></label>
+            <p>Zugangsschutz, sichere Formulare und Speicherung Ihrer Auswahl in diesem Browser.</p>
+            <label><input id="cookie-media" type="checkbox" /> <strong>Externe Medien</strong></label>
+            <p>Google Maps, weitere Kartenanbieter, myTischtennis-Bilder, YouTube, Twitch und Hallenkamera. Ein Widerruf ist jederzeit über „Cookie-Einstellungen“ möglich.</p>
+        </div>
+        <div class="button-row">
+            <button type="button" class="btn btn-primary" data-choice="all">Alle akzeptieren</button>
+            <button type="button" class="btn btn-primary" data-choice="minimal">Nur notwendige Cookies</button>
+            <button type="button" class="btn btn-outline-primary" data-choice="edit">Einstellungen</button>
+            <button type="button" class="btn btn-primary" data-choice="save" hidden>Auswahl speichern</button>
+        </div>
+        <div class="mt-2"><a href="/datenschutz">Datenschutzerklärung</a> · <a href="/impressum">Impressum</a></div>
+    </div>
+</section>

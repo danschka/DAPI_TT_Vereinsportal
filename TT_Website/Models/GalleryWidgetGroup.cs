@@ -1,6 +1,6 @@
 namespace TT_Website.Models;
 
-public sealed record GalleryWidgetImage(int Id, string Title, string ImagePath);
+public sealed record GalleryWidgetImage(int Id, string Title, string ImagePath, string? VideoUrl = null);
 
 public sealed record GalleryWidgetGroup(int Id, string Name, string? Description, List<GalleryWidgetImage> Images)
 {

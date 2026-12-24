@@ -1,0 +1,123 @@
+@page "/admin/instagram"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@using TT_Website.Services
+@using TT_Website.Models
+@using Microsoft.EntityFrameworkCore
+@using TT_Website.Data
+@inject InstagramSync Sync
+@inject InstagramApi Api
+@inject InstagramGate Gate
+@inject PortalAdmin Admin
+@inject DbContextOptions<AppDbContext> Options
+@inject NavigationManager Nav
+@inject Microsoft.JSInterop.IJSRuntime JS
+@using Microsoft.JSInterop
+@implements IDisposable
+
+<header class="plain-page-header"><p class="eyebrow">Administration</p><h1>Instagram</h1>
+<p>Neue Beiträge werden als Entwürfe gespeichert. Erst nach deiner Freigabe sind sie öffentlich.</p></header>
+@if (!Api.Configured)
+{
+    <p class="alert alert-warning">App-ID und Secret fehlen oder die Konfiguration ist ungültig. Callback-Adresse für Meta <code>@Api.Redirect</code></p>
+}
+<section class="content-card">
+    <div class="section-heading"><h2>Synchronisation</h2><a href="/admin/drafts">News-Entwürfe anzeigen</a></div>
+    <div class="button-row">
+        <button class="btn btn-primary btn-lg" disabled="@(Busy || !connected)" @onclick="() => Run(() => Sync.Run(ct:cancel.Token))">Jetzt auf neue Beiträge prüfen</button>
+        <button class="btn btn-outline-primary" disabled="@(Busy || !connected || Count(ReviewState.ImportFailed)==0)" @onclick="() => Run(() => Sync.Run(retry:true,ct:cancel.Token))">Fehlgeschlagene Importe erneut versuchen</button>
+    </div>
+    <div role="status" class="mt-3">
+        @if (Busy) { <span class="spinner-border spinner-border-sm"></span> <span>Prüfung läuft …</span> }
+        else if (message != null) { <p class="alert alert-info">@message</p> }
+    </div>
+    <div class="portal-cards">
+        <div><strong>@counts.Values.Sum() Beiträge erkannt</strong><p>@Count(ReviewState.Pending) offen · @Count(ReviewState.Accepted) angenommen · @Count(ReviewState.Rejected) abgelehnt · @Count(ReviewState.ImportFailed) fehlgeschlagen</p></div>
+        <div>Letzter Versuch · @Time(info.LastAttempt)<br />Letzter Erfolg · @Time(info.LastSuccess)<br />Nächste Prüfung · @(info.Automatic ? Time(info.Next) : "ausgeschaltet")</div>
+    </div>
+    @if (info.Error != null) { <p class="alert alert-warning">@info.Error</p> }
+</section>
+<section class="content-card">
+    <h2>Verbindung</h2>
+    @if (info.Avatar != null) { <img src="@(info.Avatar+"/small")" width="72" height="72" class="rounded-circle" alt="Profilbild" /> }
+    <strong>@(connected ? "Verbunden" : "Getrennt") · @(info.Username.Length>0 ? info.Username+" ("+info.Account+")" : Api.Expected)</strong>
+    <p>Verbunden am @Time(info.Connected) · Erstaktivierung @Time(info.Activated)</p>
+    <p>Token @(connected ? info.Expires > DateTime.UtcNow ? "gültig" : "abgelaufen" : "nicht vorhanden") · Ablauf @Time(info.Expires) · Erneuerung @Time(info.Refresh)</p>
+    <div class="button-row">
+        <button class="btn btn-primary" disabled="@(Busy || !Api.Configured)" @onclick="() => Link(true)">@(connected ? "Verbindung erneuern" : "Mit Instagram verbinden")</button>
+        <button class="btn btn-outline-primary" disabled="@(Busy || !Api.Configured)" @onclick="() => Link(false)">Autorisierungslink erstellen</button>
+        <button class="btn btn-outline-primary" disabled="@(Busy || !connected)" @onclick="() => Run(() => Sync.Check(cancel.Token))">Verbindung prüfen</button>
+        <button class="btn btn-outline-danger" disabled="@(Busy || !connected && info.LinkExpiry == null)" @onclick="Disconnect">Verbindung trennen</button>
+    </div>
+    @if (invite != null)
+    {
+        <label class="form-label">Einmallink · 15 Minuten gültig. Nur vertraulich weitergeben.</label>
+        <input class="form-control" readonly value="@invite" onclick="this.select()" />
+    }
+</section>
+<section class="content-card">
+    <h2>Importeinstellungen</h2>
+    <fieldset disabled="@Busy">
+        <label class="d-block"><InputCheckbox @bind-Value="edit.Automatic" /> Automatische Prüfung</label>
+        <label>Intervall in Minuten<InputNumber class="form-control" min="15" max="10080" @bind-Value="edit.Minutes" /></label>
+        <label class="d-block"><InputCheckbox @bind-Value="edit.Images" /> Einzelbilder</label>
+        <label class="d-block"><InputCheckbox @bind-Value="edit.Albums" /> Karussellbeiträge</label>
+        <label class="d-block"><InputCheckbox @bind-Value="edit.Reels" /> Reels und Videos</label>
+        <label class="d-block"><InputCheckbox @bind-Value="edit.Hashtags" /> Hashtags übernehmen</label>
+        <label class="d-block"><InputCheckbox @bind-Value="edit.Link" /> Instagram-Quellenlink anzeigen</label>
+        <label>Bilder abgelehnter Entwürfe nach Tagen entfernen (0 = behalten)<InputNumber class="form-control" @bind-Value="edit.RetentionDays" /></label>
+        <div class="button-row"><button class="btn btn-primary" @onclick="() => Run(() => Sync.Settings(edit),true)">Einstellungen speichern</button></div>
+    </fieldset>
+</section>
+@code {
+    private InstagramConnection info = new(), edit = new();
+    private Dictionary<ReviewState,int> counts = [];
+    private readonly CancellationTokenSource cancel = new();
+    private string? message, invite;
+    private bool busy,connected;
+    private bool Busy => busy || Gate.Busy || info.LeaseUntil > DateTime.UtcNow;
+    private static string Time(DateTime? t) => PortalTime.Display(t);
+    private int Count(ReviewState s) => counts.GetValueOrDefault(s);
+    protected override async Task OnInitializedAsync() { await Admin.Require(); await Refresh(true); }
+    protected override Task OnAfterRenderAsync(bool firstRender) { if (firstRender) _ = Poll(); return Task.CompletedTask; }
+    private async Task Poll()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        try { while (await timer.WaitForNextTickAsync(cancel.Token)) if (!busy) { await Refresh(false); StateHasChanged(); } }
+        catch (OperationCanceledException) { }
+    }
+    private async Task Refresh(bool reload)
+    {
+        info = await Sync.Read();
+        connected = info.Token.Length > 0;
+        info.Token = "";
+        if (reload) edit = await Sync.Read();
+        edit.Token = "";
+        await using var db = new AppDbContext(Options);
+        counts = await db.InstagramImports.GroupBy(d => d.Status).Select(g => new { g.Key, Count=g.Count() }).ToDictionaryAsync(x=>x.Key,x=>x.Count);
+    }
+    private async Task Link(bool open)
+    {
+        await Run(async () => {
+            var url=await Sync.Invite();
+            if (!url.StartsWith("https://")) return url;
+            if (open) Nav.NavigateTo(url,true); else invite=url;
+            return "Autorisierungslink erstellt.";
+        });
+    }
+    private async Task Disconnect()
+    {
+        if (await JS.InvokeAsync<bool>("confirm","Verbindung und offene Autorisierungslinks entfernen?")) await Run(Sync.Disconnect);
+    }
+    private async Task Run(Func<Task<string>> action, bool reload=false)
+    {
+        if (busy) return;
+        busy=true;
+        invite=null;
+        try { await Admin.Require(); message=await action(); await Refresh(reload); }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        catch when (!cancel.IsCancellationRequested) { message=InstagramApi.Failed; }
+        finally { busy=false; }
+    }
+    public void Dispose() => cancel.Cancel();
+}

@@ -1,0 +1,78 @@
+@page "/admin/drafts/{Id:int}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@using TT_Website.Services
+@using TT_Website.Models
+@using Microsoft.JSInterop
+@inject DraftService DraftsService
+@inject Notifications Notices
+@inject IJSRuntime JS
+<a href="/admin/drafts">← Zurück zur Übersicht</a>
+@if (message != null) { <p role="status" class="alert alert-info">@message</p> }
+@if (row != null && post != null)
+{
+    <section class="content-card">
+        <p class="eyebrow">Instagram · @(row.Status switch { ReviewState.Pending => "Unveröffentlichter Entwurf", ReviewState.Accepted => "Angenommen", _ => "Abgelehnt" })</p>
+        <small>Erstellt @PortalTime.Display(row.Created) · Letzte Änderung @PortalTime.Display(row.Changed) @row.Editor</small>
+        @if (row.Decided != null) { <p>Letzte Entscheidung @PortalTime.Display(row.Decided) · @row.Reviewer @row.Reason</p> }
+        @if (row.NewsId.HasValue) { <a href="@($"/news/{row.NewsId}")">Zur veröffentlichten News</a> }
+        @if (row.Status == ReviewState.Rejected)
+        {
+            @if (post.Photos.Count == 0) { <p>Keine Bilder gespeichert. Nach dem Wiederherstellen kannst du neue hinzufügen.</p> }
+            <button class="btn btn-outline-primary" @onclick="() => Decide(ReviewState.Pending)" disabled="@busy">Entwurf wiederherstellen</button>
+        }
+        @if (row.Status == ReviewState.Pending && !editing)
+        {
+            <label class="form-label">Interner Ablehnungsgrund (optional)<InputText class="form-control" maxlength="500" @bind-Value="reason" /></label>
+            <div class="button-row">
+                <button class="btn btn-outline-primary" @onclick="() => editing = true" disabled="@busy">Bearbeiten</button>
+                <button class="btn btn-primary" @onclick="() => Decide(ReviewState.Accepted)" disabled="@busy">Annehmen und veröffentlichen</button>
+                <button class="btn btn-outline-danger" @onclick="() => Decide(ReviewState.Rejected)" disabled="@busy">Ablehnen</button>
+            </div>
+        }
+    </section>
+    @if (editing)
+    {
+        <section class="content-card"><NewsEditor Post="post" Draft="true" Save="Save" Cancel="Load" /></section>
+    }
+    else { <NewsArticle @key="post" Post="post" /> }
+}
+@code {
+    [Parameter] public int Id { get; set; }
+    private InstagramImport? row;
+    private NewsPost? post;
+    private string? message, reason;
+    private bool busy, editing;
+    protected override async Task OnParametersSetAsync() { message = null; await Load(); }
+    private async Task Load()
+    {
+        editing = false;
+        reason = "";
+        row = await DraftsService.Get(Id);
+        post = row?.Draft;
+        if (row == null) message = "Entwurf nicht gefunden.";
+        else await Notices.Read($"draft-{Id}-{row.Round}");
+    }
+    private async Task Save()
+    {
+        await DraftsService.Change(Id, row!.Revision, ReviewState.Pending, post);
+        message = "Entwurf gespeichert. Die News ist weiterhin unveröffentlicht.";
+        await Load();
+    }
+    private async Task Decide(ReviewState action)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            var question = action switch { ReviewState.Accepted => "Diesen Stand jetzt veröffentlichen?", ReviewState.Rejected => "Entwurf wirklich ablehnen?", _ => "Entwurf wiederherstellen?" };
+            if (!await JS.InvokeAsync<bool>("confirm",question)) return;
+            await DraftsService.Change(Id, row!.Revision, action, reason:reason);
+            message = action switch { ReviewState.Accepted => "Die News wurde erfolgreich veröffentlicht.", ReviewState.Rejected => "Entwurf abgelehnt.", _ => "Entwurf wiederhergestellt." };
+            await Load();
+        }
+        catch (InvalidOperationException ex) { message = ex.Message; await Load(); }
+        catch { message = "Entscheidung nicht gespeichert. Bitte den aktuellen Stand prüfen."; }
+        finally { busy = false; }
+    }
+}

@@ -23,7 +23,7 @@
 }
 
 <section class="content-card form-card">
-    <h2>@(editMode ? "Sponsor bearbeiten" : "Sponsor hinzufügen")</h2>
+    <h2 @ref="editorHeading" tabindex="-1">@(editMode ? "Sponsor bearbeiten" : "Sponsor hinzufügen")</h2>
 
     <div class="form-row">
         <div>
@@ -105,7 +105,7 @@
                     </p>
 
                     <div class="button-row">
-                        <button class="btn btn-outline-primary" type="button" @onclick="() => StartEdit(sponsor)">
+                        <button class="btn btn-outline-primary" type="button" @onclick="async () => { StartEdit(sponsor); await editorHeading.FocusAsync(); }">
                             Bearbeiten
                         </button>
 
@@ -120,6 +120,7 @@
 </section>
 
 @code {
+    private ElementReference editorHeading;
     private List<Sponsor> sponsors = [];
     private string name = "";
     private string? websiteUrl = "";

@@ -7,7 +7,7 @@
 @using TT_Website.Services
 
 @inject NewsService NewsService
-@inject FileUploadService FileUploadService
+
 
 <section class="admin-page-header">
     <div>
@@ -25,25 +25,8 @@
 <section class="content-card form-card">
     <h2>Neue News</h2>
 
-    <label class="form-label">Titel</label>
-    <InputText class="form-control" @bind-Value="title" placeholder="Titel" />
-
-    <label class="form-label">Inhalt</label>
-    <StructuredContentEditor @bind-Value="content" />
-
-    <label class="form-label">Bild</label>
-    <InputFile class="form-control" OnChange="HandleFileSelected" />
-
-    <label class="form-check admin-check">
-        <InputCheckbox class="form-check-input" @bind-Value="isPublished" />
-        <span>Veröffentlicht</span>
-    </label>
-
-    <div class="button-row">
-        <button class="btn btn-primary" type="button" @onclick="AddNews">
-            News speichern
-        </button>
-    </div>
+    <NewsEditor Post="draft" @key="draft" Save="AddNews" />
+    <a class="btn btn-link" href="/admin/drafts">Instagram-Entwürfe prüfen</a>
 </section>
 
 <section class="content-card">
@@ -96,78 +79,20 @@
 
 @code {
     private List<NewsPost> newsPosts = [];
-    private string title = "";
-    private string content = "";
-    private bool isPublished = true;
-    private string message = "";
-    private string messageClass = "alert-info";
-    private IBrowserFile? selectedFile;
-
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadNews();
-    }
-
-    private async Task LoadNews()
-    {
-        newsPosts = await NewsService.GetAllAsync();
-    }
-
-    private void HandleFileSelected(InputFileChangeEventArgs e)
-    {
-        selectedFile = e.File;
-    }
-
+    private NewsPost draft = new();
+    private string message = "", messageClass = "alert-info";
+    protected override Task OnInitializedAsync() => LoadNews();
+    private async Task LoadNews() => newsPosts = await NewsService.GetAllAsync();
     private async Task AddNews()
     {
-        try
-        {
-            if (string.IsNullOrWhiteSpace(title) ||
-                string.IsNullOrWhiteSpace(content))
-            {
-                SetMessage("Bitte Titel und Inhalt eingeben.", "alert-warning");
-                return;
-            }
-
-            string? imagePath = null;
-
-            if (selectedFile != null)
-            {
-                imagePath = await FileUploadService.SaveAsync(
-                    selectedFile,
-                    "news",
-                    UploadFileKind.Image,
-                    10 * 1024 * 1024);
-            }
-
-            var newsPost = new NewsPost
-            {
-                Title = title.Trim(),
-                Content = content.Trim(),
-                ImagePath = imagePath,
-                IsPublished = isPublished,
-                CreatedAt = DateTime.Now
-            };
-
-            await NewsService.AddAsync(newsPost);
-
-            title = "";
-            content = "";
-            isPublished = true;
-            selectedFile = null;
-            SetMessage("News wurde gespeichert.", "alert-success");
-
-            await LoadNews();
-        }
-        catch (Exception ex)
-        {
-            SetMessage(ex.Message, "alert-danger");
-        }
+        await NewsService.AddAsync(draft);
+        draft = new();
+        SetMessage("News wurde gespeichert.", "alert-success");
+        await LoadNews();
     }
 
     private async Task DeleteNews(NewsPost post)
     {
-        FileUploadService.DeleteIfExists(post.ImagePath);
         await NewsService.DeleteAsync(post.Id);
         SetMessage("News wurde gelöscht.", "alert-info");
         await LoadNews();
