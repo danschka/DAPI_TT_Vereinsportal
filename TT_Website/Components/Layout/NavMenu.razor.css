@@ -1,6 +1,4 @@
 .club-header ::deep .instagram-link { width: 42px; padding: 0; flex: none; }
-.mobile-account { display: flex; gap: .65rem; }
-.mobile-account form { flex: 1; }
 .page-inactive {
     display: inline-block;
     background: #ffebbf;

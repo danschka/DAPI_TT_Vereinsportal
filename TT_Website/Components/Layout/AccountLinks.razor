@@ -1,0 +1,21 @@
+<AuthorizeView Roles="Member,Admin">
+    <Authorized>
+        <a class="club-login" href="/mitglieder">Mitgliedbereich</a>
+        @if (context.User.IsInRole("Admin"))
+        {
+            <a class="club-login" href="/admin">Admin</a>
+        }
+        else
+        {
+            <a class="club-login" href="/admin/login">Admin Login</a>
+        }
+        <form method="post" action="@(context.User.IsInRole("Admin") ? "/admin/auth/logout" : "/mitglieder/auth/logout")">
+            <AntiforgeryToken />
+            <button type="submit" class="club-login">Logout</button>
+        </form>
+    </Authorized>
+    <NotAuthorized>
+        <a class="club-login" href="/mitglieder/login">Mitglied Login</a>
+        <a class="club-login" href="/admin/login">Admin Login</a>
+    </NotAuthorized>
+</AuthorizeView>

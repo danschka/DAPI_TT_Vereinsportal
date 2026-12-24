@@ -151,7 +151,8 @@ namespace TT_Website
                     options.Events.OnRedirectToLogin = context =>
                     {
                         context.Response.Redirect(context.Request.Path.StartsWithSegments("/mitglieder")
-                            ? "/mitglieder/login" : context.RedirectUri);
+                            ? "/mitglieder/login?returnUrl=" + Uri.EscapeDataString(context.Request.Path)
+                            : context.RedirectUri);
                         return Task.CompletedTask;
                     };
                 })
@@ -293,6 +294,12 @@ namespace TT_Website
             {
                 var path = context.Request.Path;
 
+                if (path == "/mitglieder/login" && (context.User.IsInRole("Member") || context.User.IsInRole("Admin")))
+                {
+                    context.Response.Redirect("/mitglieder");
+                    return;
+                }
+
                 if (path.StartsWithSegments("/admin") &&
                     !path.StartsWithSegments("/admin/login") &&
                     !path.StartsWithSegments("/admin/auth/login") &&
@@ -357,15 +364,24 @@ namespace TT_Website
             app.MapPost("/mitglieder/auth/login", async (HttpContext context, IConfiguration configuration) =>
             {
                 var form = await context.Request.ReadFormAsync();
+                var returnUrl = form["returnUrl"].ToString().TrimEnd('/').ToLowerInvariant();
+                if (returnUrl is not ("/mitglieder" or "/mitglieder/fotos" or "/mitglieder/dokumente"))
+                    returnUrl = "/";
                 if (!PasswordsMatch(form["password"].ToString(), configuration["MemberSettings:PasswordHash"]))
-                    return Results.Redirect("/mitglieder/login?error=1");
+                    return Results.Redirect("/mitglieder/login?error=1&returnUrl=" + Uri.EscapeDataString(returnUrl));
 
                 var identity = new ClaimsIdentity(
                 [new Claim(ClaimTypes.Name, "Mitglied"), new Claim(ClaimTypes.Role, "Member")],
                     CookieAuthenticationDefaults.AuthenticationScheme);
                 await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
-                return Results.Redirect("/mitglieder/fotos");
+                return Results.LocalRedirect(returnUrl);
             }).AddEndpointFilter<ValidateAntiforgeryFilter>().RequireRateLimiting("admin-login");
+
+            app.MapPost("/mitglieder/auth/logout", async (HttpContext context) =>
+            {
+                await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return Results.Redirect("/");
+            }).AddEndpointFilter<ValidateAntiforgeryFilter>().RequireAuthorization(policy => policy.RequireRole("Member"));
 
             // MapStaticAssets only knows files that existed while publishing.
             // Uploaded images and documents are created at runtime and therefore

@@ -1,0 +1,21 @@
+.member-sections {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: clamp(1rem, 2vw, 1.5rem);
+}
+.member-sections a {
+    padding: clamp(1.25rem, 3vw, 2rem);
+    gap: .65rem;
+    text-decoration: none;
+}
+.member-sections a:is(:hover, :focus-visible) { border-color: var(--club-blue); }
+.member-sections svg {
+    width: 2rem;
+    height: 2rem;
+    margin-bottom: .35rem;
+    fill: none;
+    stroke: var(--club-blue);
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    stroke-width: 1.6;
+}

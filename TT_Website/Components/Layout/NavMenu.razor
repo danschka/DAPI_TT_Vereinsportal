@@ -43,17 +43,7 @@
                 </div>
             </details>
             @if (join is not null) { <a class="club-join" href="/mitglied-werden">Mitglied werden @InactiveLabel(join)</a> }
-            <a class="club-login" href="/mitglieder/login">Mitglied Login</a>
-            <AuthorizeView>
-                <Authorized>
-                    <a class="club-login" href="/admin">Admin</a>
-                    <form method="post" action="/admin/auth/logout">
-                        <AntiforgeryToken />
-                        <button type="submit" class="club-login">Logout</button>
-                    </form>
-                </Authorized>
-                <NotAuthorized><a class="club-login" href="/admin/login">Admin Login</a></NotAuthorized>
-            </AuthorizeView>
+            <AccountLinks />
         </div>
         <AuthorizeView Roles="Admin"><NotificationBell /></AuthorizeView>
 
@@ -120,23 +110,7 @@
             }
             <div class="club-nav__mobile-actions">
                 @if (join is not null) { <a href="/mitglied-werden">Mitglied werden @InactiveLabel(join)</a> }
-                <a href="/mitglieder/login">Mitglied Login</a>
-                <AuthorizeView>
-                    <Authorized>
-                        <a href="/admin">Admin</a>
-                        <div class="mobile-account">
-                            <form method="post" action="/admin/auth/logout">
-                                <AntiforgeryToken />
-                                <button type="submit" class="club-login">Logout</button>
-                            </form>
-
-                        </div>
-                    </Authorized>
-                    <NotAuthorized>
-                        <a href="/admin/login">Admin Login</a>
-
-                    </NotAuthorized>
-                </AuthorizeView>
+                <AccountLinks />
             </div>
         </div>
     </nav>
