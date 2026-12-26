@@ -1,43 +1,27 @@
-# Instagram für die Vereinswebsite einrichten
+# Instagram mit Meta Unified Login einrichten
 
-Die Integration liest eigene Beiträge eines professionellen Vereinskontos. Sie verwendet **Instagram API with Instagram Login**. Für den Import braucht der Verein weder ein kostenpflichtiges Zusatzprodukt noch eine Verknüpfung über Facebook Login. Die Website schreibt nichts auf Instagram. Die Veröffentlichung auf der Website erfolgt ausschließlich nach Freigabe.
+Die Vereinswebsite übernimmt eigene Instagram-Beiträge als News-Entwürfe. Die Redaktion gibt jeden Beitrag einzeln frei. Für das Vereinskonto gibt es eine [Kurzanleitung](INSTAGRAM_ADMIN.md).
 
-## 1. Voraussetzungen und Zuständigkeit
+## 1. Voraussetzungen
 
-- Mit dem Kontoverantwortlichen den Benutzernamen und den Kontotyp Business oder Creator abstimmen. Ein persönliches Konto reicht für diesen Ablauf nicht aus. Eine Umstellung entscheidet der Verein.
-- Die Meta-App unter Vereinskontrolle anlegen. Den Zugang zur App und zu den Server-Secrets auf Verantwortliche begrenzen. Wiederherstellung und Stellvertretung organisieren.
-- Vor der Verbindung Rechte zur Übernahme von Bildern und Texten prüfen, besonders bei Jugendlichen. Speicherfristen, Widerrufe, Löschanfragen, erlaubte Medienkopien und etwaige Verpflichtungen zur Datenaktualisierung mit den [Meta-Plattformbedingungen](https://developers.facebook.com/terms/) und dem Datenschutzkonzept abgleichen. Diese Version synchronisiert spätere Änderungen oder Löschungen auf Instagram nicht. Website-News, Entwurfshistorie und Backups bei Löschanfragen gesondert prüfen.
+- Für den Betrieb die Migration `20261226190613_InstagramUnifiedLogin` mit dem [bestehenden Deployment samt Sicherungen](DEPLOYMENT.md) freigeben. Sie ergänzt sechs optionale Felder in `InstagramConnections`. Frühere Anmeldedaten bleiben bis zur erfolgreichen Umstellung oder manuellen Trennung erhalten. Der Import mit einem alten Instagram-Login pausiert.
+- Ein Business-Portfolio muss die Meta-App besitzen. Das professionelle Instagram-Konto (Business oder Creator) muss im ausgewählten Portfolio verfügbar sein. Die Person, die die Einladung annimmt, braucht Zugriff auf diese Ressourcen. Siehe [Meta zu den Voraussetzungen](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/eligibility-and-troubleshooting).
+- Vereinsfreigaben, Bildrechte, Datenschutz, Widerrufe und Aufbewahrung klären. Änderungen und Löschungen bei Instagram werden später nicht synchronisiert. Auch die Website und ihre Entwürfe gesondert prüfen.
+- Vor der ersten Anmeldung HTTPS und ausgehende Verbindungen zu Meta und Bildservern prüfen. Bei den Pfaden `/instagram/connect` und `/instagram/callback` dürfen weder Codes noch URLs mit Parametern in Protokollen landen. Die Nginx-Vorlage im Projekt enthält dafür Ausnahmen. Die tatsächlich aktive Konfiguration separat prüfen. Auch für die serverseitige Code-Einlösung bei Meta keine HTTP-Details mitschreiben. Den Data-Protection-Schlüsselring mit den Anwendungsdaten sichern und den SQLCipher-Schlüssel separat aufbewahren.
 
-## 2. Meta-App
+## 2. Meta-App konfigurieren
 
-1. Im [App-Dashboard](https://developers.facebook.com/apps/) mit einem berechtigten Entwicklerkonto anmelden, eine App für den Verein erstellen und Kontaktadresse sowie gegebenenfalls das Business-Portfolio hinterlegen. Den Anwendungsfall für Instagram hinzufügen und **API setup with Instagram login** wählen. Die Bezeichnungen hängen von der Dashboard-Sprache ab.
-2. In der Instagram-Einrichtung die **Instagram App ID** und das dazugehörige **Instagram App Secret** übernehmen. Keine Zugangsdaten in Quelltext, Screenshots, Chats, Tickets oder die öffentliche Konfiguration kopieren.
-3. Unter der Einrichtung von Instagram Business Login genau `https://tischtennis-bogen.de/instagram/callback` als zulässige OAuth-Weiterleitung speichern. Host, Schema, Port und Pfad müssen mit der Website übereinstimmen. Kein zusätzlicher Schrägstrich, keine Parameter. Die Website-Adresse ist `https://tischtennis-bogen.de/`. Der Einmallink ist keine Callback-Adresse.
-4. Nur **instagram_business_basic** für Profil und eigene Medien anfordern. Keine Rechte für Veröffentlichung, Nachrichten, Kommentarverwaltung oder Insights. Es werden keine Webhooks gebraucht.
-5. Für die Entwicklung berechtigte App-Rollen bzw. Testkonten hinterlegen und die Einladung vom Kontoinhaber annehmen lassen. Vor Nutzung außerhalb der Rollen prüfen, welche Zugriffsstufe Meta für den konkreten Kontobesitz gewährt. Für fremd verwaltete Konten kann Advanced Access mit App Review und Unternehmensverifizierung nötig sein. Die im Dashboard verlangten Angaben zu Datenschutz, Deautorisierung, Datenlöschung, Kontakt und App-Domain vervollständigen. Für die Prüfung den Ablauf mit Bildschirmaufnahme, Berechtigungszweck und Testanleitung belegen. Falls Meta gesonderte Lösch- oder Widerrufs-Endpunkte verlangt, diese vor Freischaltung separat bereitstellen. Der Login-Callback erfüllt diese Aufgabe nicht. Erst nach Freigabe und Prüfung der Anforderungen in den produktiven Modus wechseln.
+1. Im [App-Dashboard](https://developers.facebook.com/apps/) die App des Vereins auswählen. Unter „Use cases“ den Anwendungsfall „Manage messaging & content on Instagram“ öffnen. „Customize“ und „API setup with Unified login“ auswählen.
+2. Unter „Create new configuration“ die angeforderten Rechte prüfen. Für eigene Medien verwendet die Website `instagram_basic`. Meta führt für die Standardkonfiguration auch `instagram_manage_messages` als Pflichtrecht auf. Die Website liest und versendet keine Nachrichten. Entfernt optionale Rechte für Werbung, Kommentare und Veröffentlichungen, sofern möglich. Nur mit abgestimmten Rechten fortfahren.
+3. Systembenutzer-Token und Ablauf prüfen. Für die automatische Erneuerung befristeter Tokens ist zusätzlich `business_management` erforderlich. Der Verein kann stattdessen vor Ablauf erneut verbinden. [Berechtigungen](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/permissions) und [Tokenverwaltung](https://developers.facebook.com/documentation/facebook-login/facebook-login-for-business#bisu-token-api).
+4. „Use this configuration“ wählen und als Redirect URL genau `https://tischtennis-bogen.de/instagram/callback` speichern. Die Adresse muss mit der Anzeige der Website übereinstimmen. Konfigurations-ID (`config_id`) sowie die **Meta App-ID und das Meta App Secret** aus den App-Einstellungen bereithalten. Alte Instagram-App-Zugangsdaten sind ungeeignet.
+5. Die in Meta geforderten Rollen, App-Prüfungen und Angaben zu Datenschutz, Deautorisierung und Datenlöschung abschließen. Für einen Test mit berechtigten App-Rollen kann Standard Access genügen. Der Login-Callback ist kein Lösch-Endpunkt. [Anleitung von Meta](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started).
 
-Siehe [Meta-Einstieg](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/get-started/), [Business Login und Token](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/business-login/) und [Versionsänderungen](https://developers.facebook.com/docs/graph-api/changelog/).
+## 3. Im Adminbereich speichern
 
-## 3. Konfiguration
+Öffne [Administration → Instagram](https://tischtennis-bogen.de/admin/instagram). Trage die Meta App-ID, die Konfigurations-ID, den Benutzernamen `tischtennis1883bogen` und das Meta App Secret ein. Klicke auf „Meta-Einstellungen speichern“. Das Secret wird serverseitig verschlüsselt und bleibt beim nächsten Öffnen leer. Bei unveränderter App übernimmt ein leeres Feld den bisherigen Wert. Speichern macht offene Einladungen ungültig. Bei einem Wechsel von App, Konfiguration oder Benutzername zuerst die Verbindung trennen. Die bisherige Konto-ID bleibt zum Schutz der Importhistorie gebunden.
 
-Diesen Abschnitt in die **bestehende** geheime JSON-Datei aufnehmen, nach Einsetzen der Werte auf gültiges JSON und Dateirechte prüfen. Andere Einstellungen und Schlüssel erhalten. Leere Werte lassen die Verbindung unkonfiguriert.
-
-```json
-{
-  "Instagram": {
-    "AppId": "",
-    "AppSecret": "",
-    "Username": "tischtennis1883bogen",
-    "RedirectUri": "https://tischtennis-bogen.de/instagram/callback",
-    "Version": "v27.0"
-  }
-}
-```
-
-- **Lokal** eignen sich die ignorierte `appsettings.Authentication.json` oder geschützte Umgebungsvariablen wie `Instagram__AppId`. Für die automatisierten Tests sind keine Zugangsdaten erforderlich. Sie simulieren Meta. Für einen späteren echten Entwicklungstest eine eigene HTTPS-Testdomain mit passendem vertrauenswürdigem Zertifikat, eigener registrierter Callback-Adresse und isolierter Datenbank verwenden. Den produktiven Callback nicht für einen lokalen Test eintragen. Ohne HTTPS ist die Autorisierung gesperrt.
-- **Hetzner** liest über `Hosting__SecretsFile` die Datei `/etc/tt-bogen/secrets.json` (root:tt-bogen, 0640). Umgebungsvariablen haben Vorrang. Änderungen erst bei einem genehmigten Neustart bzw. Release wirksam machen. Den SQLCipher-Schlüssel in `/etc/tt-bogen/database.key` separat sichern. Er ist absichtlich vom Archiv ausgenommen. Die Datenbank unter `/var/lib/tt-bogen/` und den Schlüsselring `/var/lib/tt-bogen/data-protection` erhalten und mit dem vorhandenen Verfahren sichern. Der Verlust des Schlüsselrings betrifft auch ausstehende E-Mails.
-- **Vor dem ersten Login** HTTPS, vertrauenswürdige Proxy-Header, korrekte Uhrzeit und ausgehenden HTTPS-Zugriff prüfen. Bei Meta erfolgen Tokenanfragen teils per GET. Keine vollständigen URLs, Querystrings, Referrer, HTTP-Bodies oder Header in Traces, Fehler- oder Proxy-Logs aufzeichnen. Die Nginx-Vorlage `hosting/nginx/tt-bogen-https.conf` nimmt beide Instagram-Pfade vom HTTPS-Zugriffsprotokoll aus. Das ist eine lokale Vorlage. Aktive Konfiguration und weitere Logziele vorab separat durch den Betreiber prüfen lassen. Die Anwendung schaltet die HTTP-Client-Logger der Integration aus.
-- **Release** gemäß [Deployment-Anleitung](DEPLOYMENT.md) vorbereiten. Zuerst Sicherung, Wiederherstellbarkeit und Speicherplatz prüfen. Die Migration `20261224141549_PortalWorkflows` braucht die bestehende ausdrückliche Migrationsfreigabe. Die Dateien `libSkiaSharp.so` und `libe_sqlcipher.so` müssen im linux-x64-Paket liegen. Den normalen Dienst `tt-bogen.service` und HTTPS nach einer späteren Aktivierung kontrollieren. Kein zusätzlicher Cronjob.
+Der Eintrag im Adminbereich genügt. Optional werden für die Ersteinrichtung die geschützten Konfigurationswerte `Instagram:AppId`, `Instagram:ConfigId`, `Instagram:AppSecret` und `Instagram:Username` unterstützt. Ohne ConfigId werden alte App-Zugangsdaten ignoriert. Für abweichende Testumgebungen sind `Instagram:RedirectUri` und `Instagram:Version` konfigurierbar. Standard ist `v27.0`. Secrets gehören weder ins Repository noch in Screenshots oder den Chat.
 
 ## 4. Verbinden und prüfen
 
@@ -51,15 +35,15 @@ Der im Dienst laufende Hintergrundprozess prüft etwa jede Minute die Fälligkei
 
 Die Website liest [Kontomedien](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media) und die Kinder von [Karussells](https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media) seitenweise. Sie berücksichtigt nur Beiträge nach der Erstaktivierung. Zur Absicherung verspäteter Ergebnisse überschneiden sich erfolgreiche Prüfungen um 24 Stunden. Sehr spät verfügbare oder bei Meta nicht mehr abrufbare Beiträge können fehlen. Die Kombination aus Konto und Medien-ID verhindert erneute Entwürfe. Stories werden übersprungen. Für Videos gibt es ein Vorschaubild, soweit verfügbar, und einen Link zum Original. Die Quellenoption betrifft den zusätzlichen Textlink.
 
-Der Server tauscht den Autorisierungscode gegen ein kurzlebiges und dann ein langlebiges Token. Er schützt es mit ASP.NET Core Data Protection. Die tatsächliche Laufzeit kommt von Meta. Bei regulär 60 Tagen plant die Anwendung die Erneuerung nach etwa 50 Tagen, frühestens nach gut 24 Stunden. Diese Wartung läuft auch bei pausiertem Import. Nach Widerruf, Ablauf oder dauerhaftem Fehler über „Verbindung erneuern“ neu anmelden.
+Meta liefert ein Systembenutzer-Token. Die Website ermittelt die Business-ID und die zugewiesenen Konten, prüft den Vereinsnamen und speichert das Token verschlüsselt. Meldet Meta eine Laufzeit, erfolgt vor Ablauf ein Erneuerungsversuch, auch bei pausiertem Import. Fehlt die Berechtigung, warnt die Website und nutzt den gültigen Zugang bis zum Ablauf weiter. Ohne gemeldetes Ablaufdatum gibt es keinen festen Erneuerungstermin. Nach Widerruf oder Ablauf über „Verbindung erneuern“ neu anmelden.
 
 ## 6. Fehler eingrenzen
 
 | Meldung oder Beobachtung | Vorgehen |
 |---|---|
-| Konfiguration ungültig | Instagram-App-ID und passendes Secret, Versionsformat, exakten HTTPS-Callback und Neustart kontrollieren. |
+| Konfiguration ungültig | Meta-App-ID, Konfigurations-ID, Secret und die exakte HTTPS-Weiterleitung kontrollieren. |
 | Link ungültig | Neuen Link erstellen, denselben Browser verwenden, Cookies zulassen und Uhrzeit prüfen. |
-| Kein Zugriff | App-Rollen, angenommenen Testzugang, Kontotyp, erwarteten Namen und Berechtigung prüfen. |
+| Kein Zugriff | Portfolio, App-Rollen, Kontotyp, erwarteten Namen und Berechtigung prüfen. |
 | Keine neuen Entwürfe | Erstaktivierung, Medienfilter, letzte erfolgreiche Prüfung und bereits verarbeitete IDs beachten. |
 | Anfragelimit | Automatische Pause abwarten. Bei Fehlern steigt der Abstand in der Regel von 5 bis 120 Minuten. |
 | Einzelner Import fehlgeschlagen | Nach Wiederverfügbarkeit „Fehlgeschlagene Importe erneut versuchen“. Automatisch erfolgen bis zu vier Versuche insgesamt pro fehlerhaftem Datensatz. |

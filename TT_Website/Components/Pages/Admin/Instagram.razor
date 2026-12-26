@@ -17,10 +17,37 @@
 
 <header class="plain-page-header"><p class="eyebrow">Administration</p><h1>Instagram</h1>
 <p>Neue Beiträge werden als Entwürfe gespeichert. Erst nach deiner Freigabe sind sie öffentlich.</p></header>
-@if (!Api.Configured)
-{
-    <p class="alert alert-warning">App-ID und Secret fehlen oder die Konfiguration ist ungültig. Callback-Adresse für Meta <code>@Api.Redirect</code></p>
-}
+<section class="content-card meta-setup">
+    <div class="section-heading">
+        <h2>Meta Unified Login</h2>
+        <strong>@(configured ? "App eingerichtet" : "Einrichtung offen")</strong>
+    </div>
+    <p>Wähle in der <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener noreferrer">Meta-App des Vereins</a> „API setup with Unified login“. Hinterlege dort diese Weiterleitungsadresse.</p>
+    <code class="callback">@Api.Redirect</code>
+    @if (!Api.ValidEndpoint) { <p class="alert alert-warning">Bitte die Weiterleitungsadresse und API-Version auf dem Server prüfen.</p> }
+    @if (legacy) { <p class="alert alert-warning">Der frühere Instagram-Zugang ist pausiert. Bitte die Meta-App einrichten und dasselbe Vereinskonto erneut verbinden.</p> }
+    <fieldset disabled="@Busy">
+        <div class="meta-fields">
+            <label for="meta-app">Meta App-ID
+                <input id="meta-app" class="form-control" inputmode="numeric" maxlength="40" @bind="setup.AppId" />
+            </label>
+            <label for="meta-config">Konfigurations-ID (config_id)
+                <input id="meta-config" class="form-control" inputmode="numeric" maxlength="40" @bind="setup.ConfigId" />
+            </label>
+            <label for="meta-account">Instagram-Benutzername
+                <input id="meta-account" class="form-control" maxlength="31" autocomplete="off" @bind="setup.Username" />
+            </label>
+            <label for="meta-secret">Meta App Secret
+                <input @key="secretVersion" type="password" id="meta-secret" class="form-control" autocomplete="new-password" maxlength="256"
+                       aria-describedby="secret-help" @onchange="e => secret = e.Value?.ToString() ?? string.Empty" />
+                <small id="secret-help">@(setup.HasSecret ? "Hinterlegt. Bei gleicher App leer lassen, um es zu behalten." : "Wird verschlüsselt gespeichert und danach nicht angezeigt.")</small>
+            </label>
+        </div>
+        <button class="btn btn-primary" type="button" @onclick="SaveSetup">Meta-Einstellungen speichern</button>
+    </fieldset>
+    <p role="status">@setupFeedback</p>
+    @if (!configured) { <p>Speichere zuerst die App-Daten. Anschließend kannst du das Vereinskonto verbinden oder einen Einmallink erstellen.</p> }
+</section>
 <section class="content-card">
     <div class="section-heading"><h2>Synchronisation</h2><a href="/admin/drafts">News-Entwürfe anzeigen</a></div>
     <div class="button-row">
@@ -40,14 +67,23 @@
 <section class="content-card">
     <h2>Verbindung</h2>
     @if (info.Avatar != null) { <img src="@(info.Avatar+"/small")" width="72" height="72" class="rounded-circle" alt="Profilbild" /> }
-    <strong>@(connected ? "Verbunden" : "Getrennt") · @(info.Username.Length>0 ? info.Username+" ("+info.Account+")" : Api.Expected)</strong>
+    <strong>@(needsLogin ? "Erneut anmelden" : connected ? "Verbunden" : "Getrennt") · @(connected ? info.Username+" ("+info.Account+")" : expected)</strong>
+    @if (connected) { <p>Business-Portfolio · @info.BusinessId</p> }
     <p>Verbunden am @Time(info.Connected) · Erstaktivierung @Time(info.Activated)</p>
-    <p>Token @(connected ? info.Expires > DateTime.UtcNow ? "gültig" : "abgelaufen" : "nicht vorhanden") · Ablauf @Time(info.Expires) · Erneuerung @Time(info.Refresh)</p>
+    @if (connected && !needsLogin && info.Expires is null) { <p>Meta hat kein festes Ablaufdatum gemeldet.</p> }
+    @if (connected && info.Expires != null)
+    {
+        <p>Ablauf · @Time(info.Expires) @if (info.Refresh != null) { <span> · Erneuerung geplant am @Time(info.Refresh)</span> }</p>
+        @if (info.Refresh == null && !needsLogin)
+        {
+            <p class="alert alert-warning">Automatische Erneuerung nicht möglich. Prüfe die Berechtigung business_management oder verbinde das Konto vor Ablauf erneut.</p>
+        }
+    }
     <div class="button-row">
-        <button class="btn btn-primary" disabled="@(Busy || !Api.Configured)" @onclick="() => Link(true)">@(connected ? "Verbindung erneuern" : "Mit Instagram verbinden")</button>
-        <button class="btn btn-outline-primary" disabled="@(Busy || !Api.Configured)" @onclick="() => Link(false)">Autorisierungslink erstellen</button>
+        <button class="btn btn-primary" disabled="@(Busy || !configured)" @onclick="() => Link(true)">@(connected ? "Verbindung erneuern" : "Mit Instagram verbinden")</button>
+        <button class="btn btn-outline-primary" disabled="@(Busy || !configured)" @onclick="() => Link(false)">Autorisierungslink erstellen</button>
         <button class="btn btn-outline-primary" disabled="@(Busy || !connected)" @onclick="() => Run(() => Sync.Check(cancel.Token))">Verbindung prüfen</button>
-        <button class="btn btn-outline-danger" disabled="@(Busy || !connected && info.LinkExpiry == null)" @onclick="Disconnect">Verbindung trennen</button>
+        <button class="btn btn-outline-danger" disabled="@(Busy || !connected && !legacy && info.LinkExpiry == null)" @onclick="Disconnect">Verbindung trennen</button>
     </div>
     @if (invite != null)
     {
@@ -70,6 +106,12 @@
     </fieldset>
 </section>
 @code {
+    private InstagramSetup setup = new();
+    private bool configured, legacy;
+    private bool needsLogin => connected && (info.Error==InstagramApi.Renew || info.Expires<=DateTime.UtcNow);
+    private int secretVersion;
+    private string secret = "", expected = "";
+    private string? setupFeedback;
     private InstagramConnection info = new(), edit = new();
     private Dictionary<ReviewState,int> counts = [];
     private readonly CancellationTokenSource cancel = new();
@@ -78,7 +120,7 @@
     private bool Busy => busy || Gate.Busy || info.LeaseUntil > DateTime.UtcNow;
     private static string Time(DateTime? t) => PortalTime.Display(t);
     private int Count(ReviewState s) => counts.GetValueOrDefault(s);
-    protected override async Task OnInitializedAsync() { await Admin.Require(); await Refresh(true); }
+    protected override async Task OnInitializedAsync() { await Admin.Require(); await Refresh(true,true); }
     protected override Task OnAfterRenderAsync(bool firstRender) { if (firstRender) _ = Poll(); return Task.CompletedTask; }
     private async Task Poll()
     {
@@ -86,15 +128,38 @@
         try { while (await timer.WaitForNextTickAsync(cancel.Token)) if (!busy) { await Refresh(false); StateHasChanged(); } }
         catch (OperationCanceledException) { }
     }
-    private async Task Refresh(bool reload)
+    private async Task Refresh(bool reload, bool reloadSetup=false)
     {
         info = await Sync.Read();
-        connected = info.Token.Length > 0;
+        var saved = Sync.Setup(info);
+        configured = saved.Ready && Api.ValidEndpoint;
+        expected = saved.Username;
+        if (reloadSetup) setup = saved;
+        connected = info.Token.Length > 0 && info.BusinessId != null;
+        legacy = info.Token.Length > 0 && !connected;
         info.Token = "";
-        if (reload) edit = await Sync.Read();
-        edit.Token = "";
+        info.ProtectedAppSecret = null;
+        if (reload) edit = new()
+        {
+            Automatic=info.Automatic, Minutes=info.Minutes, Images=info.Images, Albums=info.Albums,
+            Reels=info.Reels, Hashtags=info.Hashtags, Link=info.Link, RetentionDays=info.RetentionDays
+        };
         await using var db = new AppDbContext(Options);
         counts = await db.InstagramImports.GroupBy(d => d.Status).Select(g => new { g.Key, Count=g.Count() }).ToDictionaryAsync(x=>x.Key,x=>x.Count);
+    }
+    private async Task SaveSetup()
+    {
+        if (busy) return;
+        busy=true;
+        setupFeedback=message=invite=null;
+        try
+        {
+            await Admin.Require();
+            setupFeedback=await Sync.SaveSetup(setup,secret);
+            await Refresh(false, setupFeedback==InstagramSync.Saved);
+        }
+        catch { setupFeedback="Meta-Einstellungen konnten nicht gespeichert werden. Bitte neu laden."; }
+        finally { secret=""; secretVersion++; busy=false; }
     }
     private async Task Link(bool open)
     {

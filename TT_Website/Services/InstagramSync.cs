@@ -13,7 +13,7 @@ public sealed class InstagramGate
     public bool Busy => Lock.CurrentCount == 0;
 }
 
-public sealed class InstagramSync(DbContextOptions<AppDbContext> options, InstagramApi api,
+public sealed partial class InstagramSync(DbContextOptions<AppDbContext> options, InstagramApi api,
     IDataProtectionProvider protection, InstagramGate gate, NoticeEvents events, TimeProvider clock)
 {
     private readonly IDataProtector vault = protection.CreateProtector("TT_Website.Instagram.v1");
@@ -66,12 +66,13 @@ public sealed class InstagramSync(DbContextOptions<AppDbContext> options, Instag
     {
         c.Token=""; c.Avatar=null; c.Expires=c.Refresh=c.Next=c.Connected=c.LinkExpiry=null;
         c.StateHash=c.InviteHash=c.Error=null;
+        c.BusinessId=c.SystemUserId=null;
         return Task.FromResult("Verbindung getrennt. Bei Bedarf auch in Instagram die App-Berechtigung entfernen.");
     },default);
 
     internal Task<string> Invite() => Mutate(c =>
     {
-        if (!api.Configured) throw new InstagramError("Zuerst App-ID, Secret und Callback auf dem Server konfigurieren.");
+        _ = Secret(c,Setup(c));
         var key=RandomCode();
         c.LinkExpiry=Now.AddMinutes(15);
         c.InviteHash=Digest(key);
@@ -81,23 +82,24 @@ public sealed class InstagramSync(DbContextOptions<AppDbContext> options, Instag
 
     internal Task<string> Begin(string key,string cookie) => Mutate(c =>
     {
-        if (!api.Configured || c.InviteHash!=Digest(key) || !(c.LinkExpiry>Now)) throw new InstagramError("Link ungültig oder abgelaufen.");
+        var setup = Setup(c);
+        if (!setup.Ready || !api.ValidEndpoint || c.InviteHash!=Digest(key) || !(c.LinkExpiry>Now)) throw new InstagramError("Link ungültig oder abgelaufen.");
         var state=RandomCode();
         c.InviteHash=null; c.StateHash=Digest(state+":"+cookie);
-        return Task.FromResult(api.Authorize(state));
+        return Task.FromResult(api.Authorize(state,setup.AppId,setup.ConfigId));
     },default);
 
     private void Store(InstagramConnection c,IgToken token)
     {
         c.Token=vault.Protect(token.Value);
-        c.Expires=Now.AddSeconds(token.Seconds);
-        c.Refresh=Now.AddSeconds(Math.Max(86460,token.Seconds-10*86400));
+        c.Expires=token.Seconds is int lifetime ? Now.AddSeconds(lifetime) : null;
+        c.Refresh=token.Seconds is int duration ? Now.AddSeconds(duration - Math.Min(10*86400,duration/5)) : null;
         c.Error=null;
     }
 
-    internal async Task<string> Callback(string state,string cookie,string code,CancellationToken ct)
+    internal async Task<string> Callback(string state,string cookie,string code,CancellationToken ct,bool canceled=false)
     {
-        if (state.Length!=64 || cookie.Length!=64 || code.Length is 0 or > 4096) return "Ungültige Autorisierung.";
+        if (state.Length!=64 || cookie.Length!=64 || code.Length > 4096) return "Ungültige Autorisierung.";
         var hash=Digest(state+":"+cookie);
         return await Mutate(async c =>
         {
@@ -107,9 +109,16 @@ public sealed class InstagramSync(DbContextOptions<AppDbContext> options, Instag
             if (await claim.InstagramConnections.Where(x => x.StateHash==hash && x.Revision==c.Revision)
                 .ExecuteUpdateAsync(set=>set.SetProperty(x=>x.StateHash,(string?)null),ct)!=1) throw new InstagramError("Link schon verwendet.");
             c.StateHash=null;
-            var token=await api.Exchange(code,ct);
-            var profile=await api.Profile(token.Value,ct);
+            c.LinkExpiry=null;
+            if (canceled || code.Length == 0)
+                return "Anmeldung abgebrochen. Für einen neuen Versuch bitte einen neuen Link erstellen.";
+            var setup=Setup(c);
+            var token=await api.Exchange(code,setup.AppId,Secret(c,setup),ct);
+            var profile=await api.Profile(token.Value,setup.Username,ct);
             if (c.Account.Length>0 && profile.Id!=c.Account) throw new InstagramError("Abweichende Instagram-Konto-ID.");
+            if (c.BusinessId!=null && profile.BusinessId!=c.BusinessId) throw new InstagramError("Abweichendes Business-Portfolio.");
+            c.MetaAppId=setup.AppId; c.ConfigId=setup.ConfigId; c.ExpectedUsername=setup.Username;
+            c.BusinessId=profile.BusinessId; c.SystemUserId=profile.SystemUserId;
             c.Account=profile.Id; c.Username=profile.Username;
             c.Activated ??= Now;
             c.Connected=Now;
@@ -125,13 +134,28 @@ public sealed class InstagramSync(DbContextOptions<AppDbContext> options, Instag
 
     internal Task<string> Check(CancellationToken ct) => Mutate(async c =>
     {
-        if (c.Token=="" || !(c.Expires>Now)) throw new InstagramError(InstagramApi.Renew);
-        var account=await api.Profile(vault.Unprotect(c.Token),ct);
-        if (account.Id!=c.Account) throw new InstagramError(InstagramApi.Renew);
-        c.Username=account.Username;
-        c.Error=null;
-        return "Verbindung bestätigt.";
+        try
+        {
+            if (c.Token=="" || c.BusinessId==null || c.Expires<=Now) throw new InstagramError(InstagramApi.Renew);
+            var account=await api.Profile(vault.Unprotect(c.Token),Setup(c).Username,ct);
+            RequireSameAccount(c,account);
+            c.Username=account.Username;
+            c.Error=null;
+            return "Verbindung bestätigt.";
+        }
+        catch (InstagramError ex) when (ex.Message is InstagramApi.Renew or InstagramApi.MissingAccount)
+        {
+            c.Error=InstagramApi.Renew;
+            c.Refresh=c.Next=null;
+            return ex.Message;
+        }
     },ct);
+
+    private static void RequireSameAccount(InstagramConnection c, IgProfile profile)
+    {
+        if (profile.BusinessId!=c.BusinessId || profile.Id!=c.Account || profile.SystemUserId!=c.SystemUserId)
+            throw new InstagramError(InstagramApi.Renew);
+    }
 
     internal async Task<string> Run(bool automatic=false, bool retry=false, CancellationToken ct=default)
     {
@@ -141,10 +165,12 @@ public sealed class InstagramSync(DbContextOptions<AppDbContext> options, Instag
             await using var db = new AppDbContext(options);
             var c=await db.InstagramConnections.SingleOrDefaultAsync(ct);
             if (c==null || c.Token=="" || !c.Activated.HasValue) return "Bitte zuerst Instagram verbinden.";
+            // A legacy Instagram Login token must never be sent to the Unified Login API.
+            if (c.BusinessId==null || c.SystemUserId==null || c.Error==InstagramApi.Renew) return InstagramApi.Renew;
             var due=c.Automatic && !(c.Next>Now);
             if (automatic && !due && !(c.Refresh<=Now)) return "";
             if (c.LeaseUntil > Now) return "Eine Prüfung läuft bereits.";
-            if (!(c.Expires>Now)) { c.Error=InstagramApi.Renew; c.Refresh=null; c.Next=Now.AddHours(12); await db.SaveChangesAsync(ct); return c.Error; }
+            if (c.Expires<=Now) { c.Error=InstagramApi.Renew; c.Refresh=c.Next=null; await db.SaveChangesAsync(ct); return c.Error; }
             c.LeaseUntil=Now.AddMinutes(12);
             c.Revision++;
             if (!automatic || due) c.LastAttempt=Now;
@@ -156,9 +182,20 @@ public sealed class InstagramSync(DbContextOptions<AppDbContext> options, Instag
                 var token=vault.Unprotect(c.Token);
                 if (c.Refresh<=Now)
                 {
-                    var refreshed=await api.LongToken(token,true,timeout.Token);
-                    Store(c,refreshed);
-                    token=refreshed.Value;
+                    var setup=Setup(c);
+                    try
+                    {
+                        var refreshed=await api.Refresh(token,Secret(c,setup),c.BusinessId,c.SystemUserId,timeout.Token);
+                        var profile=await api.Profile(refreshed.Value,setup.Username,timeout.Token);
+                        RequireSameAccount(c,profile);
+                        Store(c,refreshed);
+                        token=refreshed.Value;
+                    }
+                    catch (InstagramError ex) when (ex.Message == InstagramApi.Denied)
+                    {
+                        // Missing business_management must not interrupt imports with a still valid token.
+                        c.Refresh=null;
+                    }
                     await db.SaveChangesAsync(timeout.Token);
                 }
                 if (automatic && !due) return "";
@@ -172,11 +209,20 @@ public sealed class InstagramSync(DbContextOptions<AppDbContext> options, Instag
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                c.Error=ex switch { InstagramError e=>e.Message,CryptographicException=>InstagramApi.Renew,_=>InstagramApi.Failed };
+                c.Error=ex switch
+                {
+                    CryptographicException or InstagramError { Message: InstagramApi.MissingAccount } => InstagramApi.Renew,
+                    InstagramError e=>e.Message,
+                    _=>InstagramApi.Failed
+                };
                 c.Failures++;
-                var delay=c.Error==InstagramApi.Renew ? 720 : Math.Min(120,5*(1<<Math.Min(5,c.Failures-1)));
-                if (c.Refresh<=Now) c.Refresh=Now.AddMinutes(delay);
-                if (automatic && due) c.Next=Now.AddMinutes(delay);
+                var delay=Math.Min(120,5*(1<<Math.Min(5,c.Failures-1)));
+                if (c.Error==InstagramApi.Renew) c.Refresh=c.Next=null;
+                else
+                {
+                    if (c.Refresh<=Now) c.Refresh=Now.AddMinutes(delay);
+                    if (automatic && due) c.Next=Now.AddMinutes(delay);
+                }
                 return c.Error;
             }
             finally

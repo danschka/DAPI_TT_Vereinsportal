@@ -51,6 +51,12 @@ public sealed class InstagramImport
 public sealed class InstagramConnection
 {
     [DatabaseGenerated(DatabaseGeneratedOption.None)] public int Id { get; set; } = 1;
+    public string? MetaAppId { get; set; }
+    public string? ConfigId { get; set; }
+    public string? ProtectedAppSecret { get; set; }
+    public string? ExpectedUsername { get; set; }
+    public string? BusinessId { get; set; }
+    public string? SystemUserId { get; set; }
     public string Account { get; set; } = "";
     public string Username { get; set; } = "";
     public string? Avatar { get; set; }

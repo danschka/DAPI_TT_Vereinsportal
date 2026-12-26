@@ -42,7 +42,7 @@ public sealed class PortalWorkflowTests : IDisposable
         db.Database.Migrate();
         media=new(options);
         api=new(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
-            {["Instagram:AppId"]="123",["Instagram:AppSecret"]="mock-secret"}).Build(),meta,media);
+            {["Instagram:AppId"]="123",["Instagram:ConfigId"]="456",["Instagram:AppSecret"]="mock-secret"}).Build(),meta,media);
         sync=new(options,api,keys,gate,events,clock);
     }
 
@@ -98,21 +98,139 @@ public sealed class PortalWorkflowTests : IDisposable
         Assert.Equal(ReviewState.Rejected,(await Reviews().Get(first.Id))!.Status);
     }
 
-    private async Task Connect()
+    private async Task Connect(InstagramSync? connection=null)
     {
-        var invite=await sync.Invite();
+        connection ??= sync;
+        var invite=await connection.Invite();
         Assert.StartsWith("https://tischtennis-bogen.de/instagram/connect#",invite);
         var key=invite.Split('#')[1];
         var cookie=new string('a',64);
-        var link=await sync.Begin(key,cookie);
-        Assert.StartsWith("https://www.instagram.com/oauth/authorize?",link);
+        var link=await connection.Begin(key,cookie);
+        Assert.StartsWith("https://www.facebook.com/dialog/oauth?",link);
         var query=QueryHelpers.ParseQuery(new Uri(link).Query);
-        Assert.Equal("instagram_business_basic",query["scope"].ToString());
+        Assert.Equal("456",query["config_id"].ToString());
+        Assert.Equal("123",query["client_id"].ToString());
+        Assert.Equal("code",query["response_type"].ToString());
+        Assert.Equal(api.Redirect,query["redirect_uri"].ToString());
+        Assert.False(query.ContainsKey("scope"));
+        Assert.DoesNotContain("secret",link);
         var state=query["state"].ToString();
-        Assert.Contains("ungültig",await sync.Begin(key,cookie));
-        Assert.Contains("ungültig",await sync.Callback(state,new string('x',64),"code",default));
-        Assert.Contains("verbunden",await sync.Callback(state,cookie,"code",default));
+        Assert.Contains("ungültig",await connection.Begin(key,cookie));
+        Assert.Contains("ungültig",await connection.Callback(state,new string('x',64),"code",default));
+        Assert.Contains("verbunden",await connection.Callback(state,cookie,"code",default));
+        Assert.Contains("ungültig",await connection.Callback(state,cookie,"code",default));
+    }
+
+    [Fact]
+    public async Task AdminSetupStoresOnlyProtectedSecretAndInvalidatesPendingInvites()
+    {
+        var local = new InstagramApi(new ConfigurationBuilder().Build(),meta,media);
+        var service = new InstagramSync(options,local,keys,gate,events,clock);
+        Assert.False(service.Setup(await service.Read()).Ready);
+        Assert.DoesNotContain("https://",await service.Invite());
+        var input=new InstagramSetup { AppId="123", ConfigId="456", Username="@Tischtennis1883Bogen" };
+        Assert.Contains("Secret",await service.SaveSetup(input,""));
+        Assert.Equal(InstagramSync.Saved,await service.SaveSetup(input,"new-secret"));
+        var row=await service.Read();
+        Assert.DoesNotContain("new-secret",row.ProtectedAppSecret!);
+        Assert.True(service.Setup(row).Ready);
+        Assert.Equal("tischtennis1883bogen",row.ExpectedUsername);
+        var key=(await service.Invite()).Split('#')[1];
+        Assert.Equal(InstagramSync.Saved,await service.SaveSetup(input,""));
+        Assert.Equal(row.ProtectedAppSecret,(await service.Read()).ProtectedAppSecret);
+        Assert.Contains("ungültig",await service.Begin(key,"abc"));
+        input.AppId="123&bad";
+        Assert.Contains("prüfen",await service.SaveSetup(input,"secret"));
+        input.AppId="987";
+        Assert.Contains("Secret",await service.SaveSetup(input,""));
+        await Connect(service);
+        Assert.Contains("client_secret=new-secret",meta.Urls.Single(u=>u.Contains("oauth/access_token")));
+        Assert.Contains("trennen",await service.SaveSetup(input,"another-secret"));
+        Assert.Equal("Verbindung bestätigt.",await service.Check(default));
+    }
+
+    [Fact]
+    public async Task ChangedPortfolioStopsImportsWithoutReplacingCredentials()
+    {
+        await Connect();
+        var before=await sync.Read();
+        meta.Business="777";
+        var key=(await sync.Invite()).Split('#')[1];
+        var cookie=new string('b',64);
+        var state=QueryHelpers.ParseQuery(new Uri(await sync.Begin(key,cookie)).Query)["state"].ToString();
+        Assert.Contains("Abweichendes Business-Portfolio",await sync.Callback(state,cookie,"code",default));
+        Assert.Equal(before.Token,(await sync.Read()).Token);
+        Assert.Equal(InstagramApi.Renew,await sync.Check(default));
+        Assert.Equal(InstagramApi.Renew,await sync.Run());
+        Assert.DoesNotContain(meta.Urls,url=>url.Contains("/media?"));
+    }
+
+    [Fact]
+    public async Task CancellationConsumesStateAndLeavesConnectionUntouched()
+    {
+        await Connect();
+        var before=await sync.Read();
+        var key=(await sync.Invite()).Split('#')[1];
+        var cookie=new string('b',64);
+        var state=QueryHelpers.ParseQuery(new Uri(await sync.Begin(key,cookie)).Query)["state"].ToString();
+        Assert.Contains("abgebrochen",await sync.Callback(state,cookie,"",default,true));
         Assert.Contains("ungültig",await sync.Callback(state,cookie,"code",default));
+        Assert.Equal(before.Token,(await sync.Read()).Token);
+    }
+
+    [Fact]
+    public async Task UnifiedLoginAcceptsNoExpiryAndSelectsAssignedAccountAcrossPages()
+    {
+        meta.NoExpiry=true;
+        await Connect();
+        var row=await sync.Read();
+        Assert.Equal("77",row.BusinessId);
+        Assert.Equal("88",row.SystemUserId);
+        Assert.Equal("99",row.Account);
+        Assert.Equal("456",row.ConfigId);
+        Assert.Null(row.Expires);
+        Assert.Null(row.Refresh);
+        clock.Advance(90*1440);
+        Assert.Equal("Verbindung bestätigt.",await sync.Check(default));
+        Assert.Contains("2 neue",await sync.Run(true));
+        Assert.Contains(meta.Urls,u=>u.Contains("/99/media?"));
+        Assert.DoesNotContain(meta.Urls,u=>u.Contains("fake-access") || u.Contains("system_user_access_tokens"));
+        meta.Fault="revoked";
+        Assert.Equal(InstagramApi.Renew,await sync.Run());
+        var calls=meta.Urls.Count;
+        clock.Advance(1440);
+        await sync.Run(true);
+        Assert.Equal(calls,meta.Urls.Count);
+    }
+
+    [Fact]
+    public async Task DeniedRefreshPreservesValidAccessUntilExpiration()
+    {
+        await Connect();
+        var original=await sync.Read();
+        clock.Advance(51*1440);
+        meta.Fault="refresh";
+        Assert.Contains("2 neue",await sync.Run(true));
+        var current=await sync.Read();
+        Assert.Equal(original.Token,current.Token);
+        Assert.Null(current.Refresh);
+        clock.Advance(10*1440);
+        Assert.Equal(InstagramApi.Renew,await sync.Run());
+    }
+
+    [Fact]
+    public async Task LegacyConnectionIsPreservedButNeverUsedWithMetaGraph()
+    {
+        await Connect();
+        using var db=new AppDbContext(options);
+        await db.InstagramConnections.ExecuteUpdateAsync(s=>s.SetProperty(c=>c.BusinessId,(string?)null));
+        var before=await sync.Read();
+        meta.Urls.Clear();
+        Assert.Equal(InstagramApi.Renew,await sync.Run());
+        Assert.Empty(meta.Urls);
+        Assert.Equal(before.Token,(await sync.Read()).Token);
+        await Connect();
+        Assert.Equal(before.Activated,(await sync.Read()).Activated);
     }
 
     [Fact]
@@ -163,7 +281,9 @@ public sealed class PortalWorkflowTests : IDisposable
         await sync.Settings(config);
         clock.Advance(51*1440);
         await sync.Run(true);
-        Assert.Contains(meta.Urls,u=>u.Contains("ig_refresh_token"));
+        Assert.Contains(meta.Urls,u=>u.Contains("/77/system_user_access_tokens"));
+        Assert.True(meta.RefreshProofValid);
+        Assert.NotEqual(before.Token,(await sync.Read()).Token);
         Assert.Equal(before.Activated,(await sync.Read()).Activated);
         await sync.Disconnect();
         await Connect();
@@ -387,7 +507,8 @@ public sealed class PortalWorkflowTests : IDisposable
     private sealed class FakeMeta : HttpMessageHandler,IHttpClientFactory
     {
         public List<string> Urls=[];
-        public string Name="tischtennis1883bogen",Fault="";
+        public string Name="tischtennis1883bogen",Fault="",Business="77";
+        public bool NoExpiry, RefreshProofValid;
         public int Pictures;
         public TaskCompletionSource? Block;
         public TaskCompletionSource Started=new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -417,11 +538,28 @@ public sealed class PortalWorkflowTests : IDisposable
             if (Fault=="invalid") return new(HttpStatusCode.OK){ Content=new StringContent("no json",Encoding.UTF8,"application/json") };
             static HttpResponseMessage Result(object obj)=>new(HttpStatusCode.OK){Content=JsonContent.Create(obj)};
             var path=uri.AbsolutePath;
-            if (path=="/oauth/access_token") return Result(new {access_token="short"});
-            if (path is "/access_token" or "/refresh_access_token") return Result(new{access_token="fake-access",expires_in=5184000});
-            if (path.EndsWith("/me")) return Result(new{user_id="99",username=Name});
+            Assert.Equal("graph.facebook.com",uri.Host);
+            if (path=="/v27.0/oauth/access_token") return NoExpiry
+                ? Result(new {access_token="fake-access"}) : Result(new {access_token="fake-access",expires_in=5184000});
+            Assert.Equal("Bearer",req.Headers.Authorization?.Scheme);
+            Assert.DoesNotContain("access_token=",uri.Query);
+            if (Fault=="revoked") return Result(new { error=new { code=190 } });
+            if (path.EndsWith("/system_user_access_tokens"))
+            {
+                var args=QueryHelpers.ParseQuery(await req.Content!.ReadAsStringAsync(ct));
+                var proof=System.Security.Cryptography.HMACSHA256.HashData("mock-secret"u8, "fake-access"u8);
+                RefreshProofValid=req.Method==HttpMethod.Post && args["system_user_id"]=="88" &&
+                    args["appsecret_proof"]==Convert.ToHexStringLower(proof) && args["set_token_expires_in_60_days"]=="true";
+                if (Fault=="refresh") return Result(new { error=new { code=200 } });
+                return Result(new {access_token="refreshed"});
+            }
+            if (path.EndsWith("/me")) return Result(new{id="88",client_business_id=Business});
             var more=uri.Query.Contains("after=");
             var paging=new{ next="https://evil.invalid",cursors=new{after="next"} };
+            if (path.EndsWith("/assigned_instagram_accounts")) return more
+                ? Result(new {data=new[]{new {id="99",username=Name}}})
+                : Result(new {data=new[]{new {id="101",username="unrelated"}},paging});
+            if (path.EndsWith("/99")) return Result(new {id="99"});
             if (Fault=="limit" && path.EndsWith("/children")) return new(HttpStatusCode.TooManyRequests);
             if (path.EndsWith("/children"))
             {

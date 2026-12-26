@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -27,8 +29,8 @@ public static class InstagramText
     }
 }
 
-public record IgToken(string Value, int Seconds);
-public record IgProfile(string Id, string Username, string? Picture);
+public record IgToken(string Value, int? Seconds);
+public record IgProfile(string Id, string Username, string? Picture, string BusinessId, string SystemUserId);
 public record IgPost(string Id, string Type, string Caption, DateTime Posted, string Permalink, string? Image, string? Product);
 public sealed class InstagramError(string message) : Exception(message);
 
@@ -36,31 +38,32 @@ public sealed class InstagramApi(IConfiguration config, IHttpClientFactory clien
 {
     public const string Limited = "Instagram-Anfragelimit erreicht. Bitte später erneut prüfen.";
     public const string Renew = "Die Instagram-Verbindung muss erneuert werden.";
+    public const string Denied = "Meta verweigert den Zugriff. Freigabe und Berechtigungen im Business-Portfolio prüfen.";
+    public const string MissingAccount = "Bitte den vorgesehenen Vereinsaccount im richtigen Business-Portfolio freigeben.";
     public const string Failed = "Die Prüfung konnte nicht abgeschlossen werden.";
-    private string? AppId => config["Instagram:AppId"];
-    private string? Secret => config["Instagram:AppSecret"];
+    internal string? DefaultAppId => config["Instagram:AppId"];
+    internal string? DefaultConfigId => config["Instagram:ConfigId"];
+    internal string? DefaultSecret => config["Instagram:AppSecret"];
     private string Version => config["Instagram:Version"] ?? "v27.0";
     public string Redirect => config["Instagram:RedirectUri"] ?? "https://tischtennis-bogen.de/instagram/callback";
     public string Expected => config["Instagram:Username"] ?? "tischtennis1883bogen";
-    public bool Configured => !string.IsNullOrWhiteSpace(AppId) && !string.IsNullOrWhiteSpace(Secret) &&
-        Regex.IsMatch(Version, @"^v\d{1,2}\.\d$") && Uri.TryCreate(Redirect, UriKind.Absolute, out var u)
+    public bool ValidEndpoint => Regex.IsMatch(Version, @"^v[0-9]{1,2}\.[0-9]\z") && Uri.TryCreate(Redirect, UriKind.Absolute, out var u)
         && u.Scheme == "https" && u.UserInfo == "" && u.PathAndQuery == "/instagram/callback" && u.Fragment == "";
-    private string Graph => $"https://graph.instagram.com/{Version}/";
+    private string Graph => $"https://graph.facebook.com/{Version}/";
+    public const string Login = "https://www.facebook.com/dialog/oauth";
     private const string Fields = "id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp";
-    public string Authorize(string state) => QueryHelpers.AddQueryString("https://www.instagram.com/oauth/authorize",
-        new Dictionary<string,string?> { ["client_id"]=AppId, ["redirect_uri"]=Redirect, ["scope"]="instagram_business_basic",
-            ["response_type"]="code",["state"]=state,["enable_fb_login"]="0" });
+    internal string Authorize(string state, string appId, string configId) => QueryHelpers.AddQueryString(Login,
+        new Dictionary<string,string?> { ["client_id"]=appId, ["redirect_uri"]=Redirect, ["config_id"]=configId,
+            ["response_type"]="code",["state"]=state,["prompt"]="login" });
 
-    private async Task<JsonElement> Request(string url, Dictionary<string,string?> fields, CancellationToken ct, bool post = false)
+    private async Task<JsonElement> Request(string path, Dictionary<string,string?> fields, CancellationToken ct,
+        string? token = null, bool post = false)
     {
         using var client = clients.CreateClient("instagram");
+        var url = Graph + path;
         using var req = new HttpRequestMessage(post ? HttpMethod.Post : HttpMethod.Get, post ? url : QueryHelpers.AddQueryString(url, fields));
-        if (post)
-        {
-            var body = new MultipartFormDataContent();
-            foreach (var kv in fields) body.Add(new StringContent(kv.Value!), kv.Key);
-            req.Content = body;
-        }
+        if (post) req.Content = new FormUrlEncodedContent(fields!);
+        if (token != null) req.Headers.Authorization = new("Bearer", token);
         using var response = await client.SendAsync(req, ct);
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
             throw new InstagramError(Limited);
@@ -70,7 +73,9 @@ public sealed class InstagramApi(IConfiguration config, IHttpClientFactory clien
             var code = data.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object ? Field(error,"code") : "";
             throw new InstagramError(code switch
             {
-                "190" => Renew, "4" or "17" or "32" or "613" => Limited,
+                "190" or "102" => Renew, "4" or "17" or "32" or "613" => Limited,
+                "10" or "200" => Denied,
+                "100" => "Meta hat die Anfrage abgelehnt. App-ID, Konfiguration und Weiterleitungsadresse prüfen.",
                 _ => "Instagram-Anfrage fehlgeschlagen. Berechtigung und Verbindung prüfen."
             });
         }
@@ -82,47 +87,64 @@ public sealed class InstagramApi(IConfiguration config, IHttpClientFactory clien
         Field(obj,name) is {Length:>0} value ? value : throw new InstagramError("Unvollständige Instagram-Antwort.");
     private static string Id(string value) => Regex.IsMatch(value, @"^[0-9]{1,40}$") ? value : throw new InstagramError(Failed);
 
-    public async Task<IgToken> Exchange(string code, CancellationToken ct)
+    private static IgToken Token(JsonElement data, int? fallbackSeconds = null)
     {
-        var data = await Request("https://api.instagram.com/oauth/access_token", new() {
-            ["client_id"]=AppId,["client_secret"]=Secret,["redirect_uri"]=Redirect,["code"]=code,["grant_type"]="authorization_code"
-        },ct,true);
-        if (data.TryGetProperty("data",out var items)) data=items[0];
-        return await LongToken(Required(data,"access_token"),false,ct);
-    }
-    public async Task<IgToken> LongToken(string token,bool refresh,CancellationToken ct)
-    {
-        var args = new Dictionary<string,string?> { ["access_token"]=token, ["grant_type"]=refresh ? "ig_refresh_token" : "ig_exchange_token" };
-        if (!refresh) args["client_secret"] = Secret;
-        var result = await Request("https://graph.instagram.com/" + (refresh ? "refresh_access_token" : "access_token"),args,ct);
-        var seconds = result.GetProperty("expires_in").GetInt32();
-        if (seconds <= 0) throw new InstagramError(Renew);
-        return new(Required(result,"access_token"),seconds);
+        var lifetime = fallbackSeconds;
+        if (data.TryGetProperty("expires_in", out var expires))
+        {
+            if (!int.TryParse(expires.ToString(), out var seconds) || seconds < 0) throw new InstagramError(Renew);
+            lifetime = seconds == 0 ? null : seconds;
+        }
+        return new(Required(data,"access_token"), lifetime);
     }
 
-    public async Task<IgProfile> Profile(string token,CancellationToken ct)
+    internal async Task<IgToken> Exchange(string code, string appId, string secret, CancellationToken ct)
     {
-        JsonElement me;
-        Task<JsonElement> Lookup(string fields) => Request(Graph+"me",new(){["fields"]=fields,["access_token"]=token},ct);
-        try { me=await Lookup("user_id,username,profile_picture_url"); }
-        catch (InstagramError ex) when (ex.Message != Renew && ex.Message != Limited)
+        return Token(await Request("oauth/access_token", new() {
+            ["client_id"]=appId, ["client_secret"]=secret, ["redirect_uri"]=Redirect, ["code"]=code
+        },ct));
+    }
+
+    internal async Task<IgToken> Refresh(string token, string secret, string business, string systemUser, CancellationToken ct)
+    {
+        var proof = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(token));
+        var response = await Request(Id(business)+"/system_user_access_tokens", new() {
+            ["appsecret_proof"]=Convert.ToHexStringLower(proof), ["system_user_id"]=Id(systemUser),
+            ["set_token_expires_in_60_days"]="true"
+        }, ct, token, post:true);
+        return Token(response, 60 * 86400);
+    }
+
+    internal async Task<IgProfile> Profile(string token, string expected, CancellationToken ct)
+    {
+        var me = await Request("me", new() { ["fields"]="id,client_business_id" }, ct, token);
+        var business = Id(Required(me,"client_business_id"));
+        var systemUser = Id(Required(me,"id"));
+        await foreach (var account in Pages("me/assigned_instagram_accounts", "id,username", token, ct))
         {
-            me=await Lookup("user_id,username");
+            if (!string.Equals(Field(account,"username"),expected,StringComparison.OrdinalIgnoreCase)) continue;
+            var id = Id(Required(account,"id"));
+            string? picture = null;
+            try
+            {
+                var profile = await Request(id, new() { ["fields"]="profile_picture_url" }, ct, token);
+                picture = Field(profile,"profile_picture_url");
+            }
+            catch (InstagramError ex) when (ex.Message != Renew && ex.Message != Limited) { }
+            return new(id,Required(account,"username"),picture,business,systemUser);
         }
-        if (!string.Equals(Required(me,"username"),Expected.TrimStart('@'),StringComparison.OrdinalIgnoreCase))
-            throw new InstagramError("Bitte den vorgesehenen Vereinsaccount auswählen.");
-        return new(Id(Required(me,"user_id")),Required(me,"username"),Field(me,"profile_picture_url"));
+        throw new InstagramError(MissingAccount);
     }
 
     private async IAsyncEnumerable<JsonElement> Pages(string edge, string fields, string token, [EnumeratorCancellation] CancellationToken ct, DateTime? since = null)
     {
-        var args = new Dictionary<string,string?> { ["fields"]=fields,["access_token"]=token,["limit"]="50" };
+        var args = new Dictionary<string,string?> { ["fields"]=fields,["limit"]="50" };
         if (since.HasValue)
             args["since"] = new DateTimeOffset(DateTime.SpecifyKind(since.Value, DateTimeKind.Utc)).ToUnixTimeSeconds().ToString();
         var seen = new HashSet<string>();
         while (true)
         {
-            var page = await Request(Graph+edge,args,ct);
+            var page = await Request(edge,args,ct,token);
             foreach (var item in page.GetProperty("data").EnumerateArray()) yield return item;
             if (!page.TryGetProperty("paging",out var paging) || paging.ValueKind==JsonValueKind.Null || string.IsNullOrEmpty(Field(paging,"next"))) yield break;
             // Rebuild every request against the configured Graph host. Never follow supplied URLs.
@@ -148,7 +170,7 @@ public sealed class InstagramApi(IConfiguration config, IHttpClientFactory clien
             if (Field(obj,"media_product_type")!="STORY") yield return Parse(obj);
     }
     public async Task<IgPost> Retry(string id,string token,CancellationToken ct) =>
-        Parse(await Request(Graph+Id(id),new(){["fields"]=Fields,["access_token"]=token},ct));
+        Parse(await Request(Id(id),new(){["fields"]=Fields},ct,token));
 
     public async Task<NewsPost> CreateDraft(IgPost post, InstagramConnection settings,string token,CancellationToken ct)
     {
